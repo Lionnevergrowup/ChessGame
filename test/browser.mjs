@@ -30,7 +30,7 @@ export async function player(broker, who, { config, onSocket, init, ...options }
   page.setDefaultTimeout(15_000);
   if (onSocket) page.on('websocket', onSocket);
   page.on('pageerror', (e) => errors.push(`${who}: ${e.stack}`));
-  page.on('console', (m) => m.type() === 'error' && !/WebSocket|wss?:|ERR_/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|wss?:|ERR_|WebRTC: ICE failed/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
   return page;
 }
 export const sq = (page, s) => page.locator(`[data-square="${s}"]`);
@@ -52,13 +52,18 @@ export async function line(first, second, moves) {
     [a, b] = [b, a];
   }
 }
-/** 对方画面确实在动，不只是元素存在。 */
-export const seesVideo = (page) =>
-  page.waitForFunction(() => {
-    const v = document.getElementById('remote-video');
-    const clear = document.getElementById('remote-cover').classList.contains('clear');
-    return clear && v.videoWidth > 0 && v.getVideoPlaybackQuality().totalVideoFrames > 10;
-  });
+/** 对方画面确实在动：反复截取像素，至少变化三次。各浏览器的帧计数并不可靠，Firefox 对实时视频恒为 0。 */
+export const watchFrames = () => {
+  const v = document.getElementById('remote-video');
+  if (!document.getElementById('remote-cover').classList.contains('clear') || !v.videoWidth) return (globalThis.__frames = null), false;
+  const seen = (globalThis.__frames ??= new Set());
+  const c = (globalThis.__canvas ??= Object.assign(document.createElement('canvas'), { width: 32, height: 24 }));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(v, 0, 0, 32, 24);
+  seen.add(g.getImageData(0, 0, 32, 24).data.join());
+  return seen.size > 3 && !(globalThis.__frames = null);
+};
+export const seesVideo = (page) => page.waitForFunction(watchFrames, null, { polling: 100 });
 export const hearsAudio = (page) =>
   page.waitForFunction(async () => {
     const stream = document.getElementById('remote-audio').srcObject;

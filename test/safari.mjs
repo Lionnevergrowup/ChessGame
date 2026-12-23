@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { browser, move, piece } from './browser.mjs';
+import { browser, move, piece, seesVideo, watchFrames } from './browser.mjs';
 
 const site = process.env.SITE_URL;
 const ios = process.argv[2] === 'ios';
@@ -87,19 +87,11 @@ try {
   await safariMove(page, 'e8g8', 'bk');
   console.log('✔ 双向走棋、王车易位');
 
-  await retry(async () => {
-    const a = await run(`const v = document.getElementById('remote-video'); return [v.videoWidth, v.currentTime, v.paused]`);
-    await sleep(700);
-    const b = await run(`const v = document.getElementById('remote-video'); return [v.videoWidth, v.currentTime, v.paused]`);
-    return b[0] > 0 && b[1] > a[1] && !b[2];
-  }, 'Safari 看到 Chrome 的画面');
+  await retry(() => run(`return (${watchFrames})()`), 'Safari 看到 Chrome 的画面');
   console.log('✔ Safari 看到对方画面');
   const notice = await text('notice');
   if (notice) console.log('Safari 提示：', notice);
-  await page.waitForFunction(() => {
-    const v = document.getElementById('remote-video');
-    return document.getElementById('remote-cover').classList.contains('clear') && v.videoWidth > 0 && v.getVideoPlaybackQuality().totalVideoFrames > 10;
-  });
+  await seesVideo(page);
   console.log('✔ Chrome 看到 Safari 的画面');
   const heard = await run(`const a = document.getElementById('remote-audio'); return [a.paused, a.srcObject.getAudioTracks().length, document.getElementById('unmute').hidden]`);
   assert.deepEqual(heard, [false, 1, true], '对方的声音没有自动播放');
@@ -108,7 +100,7 @@ try {
   await click('#cam');
   await page.locator('#remote-text', { hasText: '对方没开摄像头' }).waitFor();
   await click('#cam');
-  await page.waitForFunction(() => document.getElementById('remote-cover').classList.contains('clear'));
+  await seesVideo(page);
   console.log('✔ 开关摄像头');
 
   await click('#explain a, .guide [data-rules]');

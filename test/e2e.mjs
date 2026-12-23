@@ -176,14 +176,12 @@ const scenarios = {
     await move(a, 'e1g1');
     await b.locator('#explain', { hasText: '王车易位' }).waitFor();
     await b.screenshot({ path: `${SHOTS}/explain.png` });
-    const frames = () => b.evaluate(() => document.getElementById('remote-video').getVideoPlaybackQuality().totalVideoFrames);
-    const before = await frames();
     await b.click('#explain a');
     await b.frameLocator('#rules-frame').getByRole('heading', { name: '王车易位' }).waitFor();
     await b.waitForTimeout(600);
     await b.screenshot({ path: `${SHOTS}/rules-dialog.png` });
     assert.ok(await b.frameLocator('#rules-frame').locator('#back').isHidden());
-    assert.ok((await frames()) > before + 5, '打开规则后视频停了');
+    await seesVideo(b); // 规则打开着，视频仍在动
     await b.click('#rules-close');
     await line(b, a, 'e8g8 d2d4');
     await a.locator('#explain').waitFor({ state: 'hidden' });

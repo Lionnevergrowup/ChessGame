@@ -100,6 +100,10 @@ export class Room {
     if (this.goodbye) this.clients.forEach((c) => c.publish(this.goodbye));
   }
 
+  reconnect() {
+    this.clients.forEach((c) => c.restart());
+  }
+
   poke() {
     this.clients.forEach((c) => c.poke());
   }

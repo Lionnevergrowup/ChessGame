@@ -6,6 +6,12 @@ const BEAT_MS = 4_000;
 const DIRECT_RELAY_BEAT_MS = 20_000; // 直连建立后，中继上只需偶尔报到
 const FULL_MS = 45_000;
 
+// 公共中继是集群，偶尔会出现连接正常、消息却只能单向送达的情况，重连换个节点就好。
+// 对方的心跳里写着他看到了谁，据此判断他能不能听到我。
+const DEAF_NEW_MS = 5_000; // 刚遇到对方，他却一直没回应我
+const DEAF_MS = 10_000; // 原本互通，后来他听不到我了
+const ALONE_MS = 30_000; // 一直没人来，也可能是双向都不通
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class Session {
@@ -15,9 +21,10 @@ export class Session {
    * @param {string} o.sid   本次打开页面的编号（刷新后改变）
    * @param {(msg: object, opts?: {relay?: boolean}) => void} o.send
    * @param {() => boolean} o.direct  是否已有直连通道
+   * @param {() => void} o.reconnect  重新连接所有中继
    */
-  constructor({ id, sid, seat = null, state = null, send, direct, onChange, onPeer, onSignal, now = Date.now }) {
-    Object.assign(this, { id, sid, seat, send, direct, onChange, onPeer, onSignal, now });
+  constructor({ id, sid, seat = null, state = null, send, direct, reconnect, onChange, onPeer, onSignal, now = Date.now }) {
+    Object.assign(this, { id, sid, seat, send, direct, reconnect, onChange, onPeer, onSignal, now });
     this.state = (state && parseState(state)) ?? freshState();
     this.boot = now();
     this.peer = null;
@@ -27,6 +34,7 @@ export class Session {
     this.known = new Set();
     this.lastBeat = 0;
     this.lastRelayBeat = 0;
+    this.heardAt = now(); // 上次确认对方能听到我
   }
 
   get online() {
@@ -85,6 +93,12 @@ export class Session {
     }
     if (this.peer?.announced && !this.online) this.#gone();
     const direct = this.direct();
+    if (direct) this.heardAt = t;
+    const patience = !this.online ? ALONE_MS : this.peer.mutual ? DEAF_MS : DEAF_NEW_MS;
+    if (t - this.heardAt >= patience) {
+      this.heardAt = t;
+      this.reconnect();
+    }
     if (t - this.lastRelayBeat >= (direct ? DIRECT_RELAY_BEAT_MS : BEAT_MS)) this.sync();
     else if (t - this.lastBeat >= BEAT_MS) this.sync({ relay: false });
   }
@@ -133,6 +147,8 @@ export class Session {
 
     this.fullAt = 0;
     const isNew = this.peer?.sid !== m.s || !this.peer.announced;
+    const mutual = m.peer === this.id;
+    if (mutual || isNew) this.heardAt = this.now();
     this.peer = {
       id: m.i,
       sid: m.s,
@@ -140,6 +156,7 @@ export class Session {
       seen: this.now(),
       left: false,
       announced: true,
+      mutual: mutual || (!isNew && this.peer.mutual),
       media: { cam: !!m.media?.cam, mic: !!m.media?.mic },
       ice: Array.isArray(m.ice) ? m.ice : [],
     };

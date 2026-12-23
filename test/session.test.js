@@ -13,16 +13,18 @@ function world({ loss = 0, dup = 0, seed = 1 } = {}) {
   let queue = [];
   const w = {
     lossy: { loss, dup },
+    blocked: () => false,
     join(id, saved = {}) {
-      const s = { off: false, log: [] };
+      const s = { id, off: false, log: [], reconnects: 0 };
       const sid = `${id}-${count++}`;
       s.session = new Session({
         id, sid, ...saved, now: () => t, direct: () => false,
+        reconnect: () => { s.reconnects++; w.onReconnect?.(s); },
         send: (m) => {
           if (s.off) return;
           const text = JSON.stringify({ ...m, s: sid });
           for (const o of all) {
-            if (o === s || rand() < w.lossy.loss) continue;
+            if (o === s || w.blocked(s, o) || rand() < w.lossy.loss) continue;
             queue.push({ to: o, text });
             if (rand() < w.lossy.dup) queue.push({ to: o, text });
           }
@@ -166,4 +168,39 @@ test('只处理来自当前对手、发给自己的视频信令', () => {
   a.session.handle({ t: 'rtc', s: 'stranger', to: a.session.sid, n: 1, d: {} });
   a.session.handle({ t: 'rtc', s: b.session.sid, to: 'someone', n: 1, d: {} });
   assert.equal(a.log.length, 1);
+});
+
+test('中继单向失灵时，能听到对方的一方主动重连', () => {
+  const w = world();
+  const a = w.join('a', { seat: 0 });
+  w.flush();
+  w.blocked = (from, to) => from.id === 'a' && to.id === 'b'; // b 听不到 a
+  w.onReconnect = () => (w.blocked = () => false);
+  const b = w.join('b');
+  w.flush();
+  assert.ok(a.session.online && !b.session.online);
+  w.run(12);
+  assert.deepEqual([a.reconnects, b.reconnects], [1, 0]);
+  assert.ok(b.session.online);
+
+  // 下到一半才失灵也能恢复
+  w.blocked = (from, to) => from.id === 'b' && to.id === 'a';
+  move(a, 'e2e4');
+  w.flush();
+  assert.ok(move(b, 'e7e5'));
+  w.run(30);
+  assert.deepEqual(a.session.state.moves, ['e2e4', 'e7e5']);
+});
+
+test('双向都不通、独自等待时会定期重连；一切正常时不会', () => {
+  const w = world();
+  const a = w.join('a', { seat: 0 });
+  w.blocked = () => true;
+  const b = w.join('b');
+  w.onReconnect = () => (w.blocked = () => false);
+  w.run(40);
+  assert.ok(a.session.online && b.session.online);
+  const before = [a.reconnects, b.reconnects];
+  w.run(300);
+  assert.deepEqual([a.reconnects, b.reconnects], before);
 });

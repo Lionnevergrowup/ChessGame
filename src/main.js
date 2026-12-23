@@ -93,6 +93,7 @@ async function enter() {
     state: saved?.state,
     send: (m, o) => room?.send(m, o),
     direct: () => !!room?.direct,
+    reconnect: () => room?.reconnect(),
     onChange: update,
     onPeer: startCall,
     onSignal: (m) => call?.signal(m),

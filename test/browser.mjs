@@ -27,7 +27,7 @@ export async function player(broker, name, { config, onSocket, ...options } = {}
 }
 export const sq = (page, s) => page.locator(`[data-square="${s}"]`);
 export const press = (page, name) => page.locator('#actions').getByRole('button', { name }).click();
-export const status = (page, text) => page.locator('#status', { hasText: text }).waitFor();
+export const status = (page, text, options) => page.locator('#status', { hasText: text }).waitFor(options);
 export const piece = (page, s, p) => page.locator(`[data-square="${s}"][data-piece="${p}"]`).waitFor();
 export async function move(page, u) {
   await status(page, '轮到你走');
@@ -69,7 +69,8 @@ export async function pair(broker, optA, optB) {
   await a.waitForFunction(() => location.hash.length > 10);
   await b.goto(a.url());
   await b.click('#enter');
-  await Promise.all([status(a, '轮到你走'), status(b, '等对方走')]);
+  // 公网中继偶尔单向失灵，网页会自己重连，所以多等一会儿
+  await Promise.all([status(a, '轮到你走', { timeout: 40_000 }), status(b, '等对方走', { timeout: 40_000 })]);
   return [a, b];
 }
 

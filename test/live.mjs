@@ -4,23 +4,37 @@ import { defaults } from '../src/config.js';
 import { MqttClient } from '../src/mqtt.js';
 import { browser, line, pair, runAll, seesVideo } from './browser.mjs';
 
-const TRIES = 10;
+const PAIRS = 12;
 
-/** 连续建立多个连接，看这个中继稳不稳。 */
+/** 多组两两通信，看消息能否双向送达。只看连接成功与否会漏掉“单向失灵”。 */
 async function reliability(relay) {
-  const times = await Promise.all(
-    Array.from({ length: TRIES }, async (_, i) => {
-      await new Promise((r) => setTimeout(r, i * 300));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const pairs = await Promise.all(
+    Array.from({ length: PAIRS }, async (_, i) => {
+      await wait(i * 250);
+      const topic = `tpc1/live-${crypto.randomUUID()}`;
       const t = Date.now();
-      return new Promise((resolve) => {
-        const finish = (v) => (clearTimeout(timer), client.close(), resolve(v));
-        const timer = setTimeout(() => finish(null), 9000); // 小于重连间隔的量级
-        const client = new MqttClient({ ...relay, topic: 'tpc1/live-test', onMessage() {}, onStatus: () => client.ready && finish(Date.now() - t) });
-      });
+      const got = { A: 0, B: 0 };
+      const open = (me) => {
+        const onMessage = (m) => String.fromCharCode(m[0]) !== me && (got[me] ||= Date.now() - t);
+        return new MqttClient({ ...relay, topic, onMessage, onStatus() {} });
+      };
+      const a = open('A');
+      await wait(300);
+      const b = open('B');
+      for (let k = 0; k < 20 && !(got.A && got.B); k++) {
+        a.publish(new TextEncoder().encode('A'));
+        b.publish(new TextEncoder().encode('B'));
+        await wait(500);
+      }
+      a.close();
+      b.close();
+      return got;
     }),
   );
-  const ok = times.filter((t) => t !== null).sort((x, y) => x - y);
-  return `连接 ${ok.length}/${TRIES}，中位 ${ok[ok.length >> 1]}ms，最慢 ${ok.at(-1)}ms`;
+  const both = pairs.filter((p) => p.A && p.B).map((p) => Math.max(p.A, p.B)).sort((x, y) => x - y);
+  const oneWay = pairs.filter((p) => !p.A !== !p.B).length;
+  return `双向 ${both.length}/${PAIRS}（中位 ${both[both.length >> 1]}ms），单向失灵 ${oneWay}，全不通 ${PAIRS - both.length - oneWay}`;
 }
 
 let working = 0;
@@ -76,7 +90,19 @@ const stun = async () => {
   return text;
 };
 
-const ok = await runAll([...relays, ['STUN', stun]]);
+/** 用户实际的用法：默认配置，全部中继同时连。这一项必须通过。 */
+const asShipped = async () => {
+  const config = { relays: defaults.relays, iceServers: defaults.iceServers };
+  const t = Date.now();
+  const [a, b] = await pair(null, { config }, { config });
+  const met = Date.now() - t;
+  await Promise.all([seesVideo(a), seesVideo(b)]);
+  const video = Date.now() - t;
+  await line(a, b, 'e2e4 e7e5 g1f3 b8c6');
+  return `碰头 ${met}ms，看到视频 ${video}ms`;
+};
+
+const ok = await runAll([...relays, ['STUN', stun], ...[1, 2, 3].map((i) => [`默认配置 #${i}`, asShipped])]);
 // 网页会同时连接全部中继，坏掉一个不影响使用；少于两个就该换了
 console.log(`可用中继 ${working}/${relays.length}`);
 process.exit(ok && working >= 2 ? 0 : 1);

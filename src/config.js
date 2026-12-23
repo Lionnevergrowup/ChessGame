@@ -4,8 +4,8 @@ export const defaults = {
   // 中继只看得到随机主题名和密文。
   relays: [
     { url: 'wss://broker.emqx.io:8084/mqtt' },
-    { url: 'wss://mqtt-dashboard.com:8884/mqtt' },
     { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
+    { url: 'wss://mqtt-dashboard.com:8884/mqtt' }, // 不太稳定，只当备用
   ],
   // STUN 只用来发现自己的公网地址，不经过任何音视频数据。
   iceServers: [

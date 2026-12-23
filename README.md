@@ -57,11 +57,13 @@
 | 网页 | `*.github.io` | 13/14 |
 | 网页（备用） | `*.pages.dev` | 14/14 |
 | 中继 | `broker.emqx.io` | 12/12 |
-| 中继 | `mqtt-dashboard.com` | 12/12 |
 | 中继 | `public.cloud.shiftr.io` | 11/12 |
+| 中继（备用，不太稳定） | `mqtt-dashboard.com` | 12/12 |
 | STUN | `stun.miwifi.com`、`stun.chat.bilibili.com` | 12/12 |
 | 未采用 | `*.vercel.app` | 0/14 |
 | 未采用 | `broker.hivemq.com`、`test.mosquitto.org` | 0/12 |
+
+同一天又从 GitHub 的服务器实际建立连接：前两个中继各 10 次全部成功，`mqtt-dashboard.com` 10 次只成功 4 次，所以只当备用。四个 STUN 都正常。
 
 这只说明测试当时能连上，各地网络会有差别，以后也可能变化。要换服务器，改 `src/config.js` 即可。
 

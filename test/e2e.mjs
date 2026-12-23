@@ -226,6 +226,23 @@ const scenarios = {
     await Promise.all([seesVideo(a), seesVideo(b)]);
   },
 
+  async '视频协商偶发出错时很快重试'(broker) {
+    // 两边的第一次 setLocalDescription 都失败
+    const init = `{
+      const real = RTCPeerConnection.prototype.setLocalDescription;
+      let first = true;
+      RTCPeerConnection.prototype.setLocalDescription = function (...a) {
+        if (!first) return real.apply(this, a);
+        first = false;
+        return Promise.reject(new DOMException('模拟出错', 'OperationError'));
+      };
+    }`;
+    const t = Date.now();
+    const [a, b] = await pair(broker, { init }, { init });
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+    assert.ok(Date.now() - t < 12_000, `用了 ${Date.now() - t}ms`);
+  },
+
   async '同一浏览器两个窗口也能自己试玩'(broker) {
     const a = await player(broker, 'A');
     await a.goto(base);

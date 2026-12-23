@@ -79,7 +79,7 @@ const stun = async () => {
             pc.onicecandidate = (e) => e.candidate?.type === 'srflx' && resolve(true);
             setTimeout(() => resolve(false), 8000);
           });
-          await pc.setLocalDescription();
+          await pc.setLocalDescription().catch(() => new Promise((r) => setTimeout(r, 500)).then(() => pc.setLocalDescription())); // 浏览器偶发错误，重试一次
           return [s.urls, await ok];
         }),
       ),

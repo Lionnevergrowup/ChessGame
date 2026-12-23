@@ -12,10 +12,10 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 export const base = `http://127.0.0.1:${server.address().port}/`;
-// 都使用假摄像头，并跳过授权询问
+// 都使用假摄像头，并跳过授权询问。Firefox 默认把本机地址藏在 .local 名字后面，CI 上解析不了，所以关掉
 export const browser = await playwright[name].launch(
   name === 'firefox'
-    ? { firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0 } }
+    ? { firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0, 'media.peerconnection.ice.obfuscate_host_addresses': false } }
     : { channel: process.env.BROWSER_CHANNEL, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
 );
 

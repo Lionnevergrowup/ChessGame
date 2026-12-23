@@ -12,6 +12,7 @@ export class Call {
     this.status = 'connecting';
     this.pc = null;
     this.channel = null;
+    this.redialAt = 0;
     this.since = Date.now();
     if (initiator) this.#dial();
     this.timer = setInterval(() => this.#watch(), 1000);
@@ -51,12 +52,17 @@ export class Call {
       } else if (n === this.n && d.type === 'answer' && this.pc?.signalingState === 'have-local-offer') {
         await this.pc.setRemoteDescription(d);
         await this.#flush(this.pc);
+      } else if (d.type === 'retry') {
+        if (n === this.n && this.initiator) this.#soon();
       } else if (d.candidate) {
         this.early.push({ n, candidate: d.candidate });
         if (this.pc?.remoteDescription) await this.#flush(this.pc);
       }
     } catch (e) {
-      if (n === this.n) console.warn('[call]', e); // 看门狗会重拨；被新一轮连接取代的旧消息不用管
+      if (n !== this.n) return; // 已经被新一轮连接取代
+      console.warn('[call]', e);
+      if (d.type === 'offer') this.send({ n, d: { type: 'retry' } });
+      else this.#soon();
     }
   }
 
@@ -101,6 +107,7 @@ export class Call {
   }
 
   async #dial() {
+    this.redialAt = 0;
     const n = (this.n = Math.max(this.n + 1, Date.now())); // 换了 Call 实例也保持递增
     const pc = this.#open();
     for (const kind of ['audio', 'video']) {
@@ -110,14 +117,22 @@ export class Call {
       await pc.setLocalDescription();
       if (this.pc === pc) this.send({ n, d: { type: 'offer', sdp: pc.localDescription.sdp } });
     } catch (e) {
+      if (n !== this.n) return;
       console.warn('[call]', e);
+      this.#soon();
     }
+  }
+
+  /** 协商出错时很快重拨，不必等到超时。 */
+  #soon() {
+    if (this.initiator) this.redialAt = Date.now() + 1000;
   }
 
   #watch() {
     const state = this.pc?.connectionState;
     const waited = Date.now() - this.since;
     if (state === 'connected') return;
+    if (this.redialAt && Date.now() >= this.redialAt) return this.#dial();
     const patience = this.connectMs * Math.min(1 + this.failures / 2, 3);
     const dead = (state === 'failed' && waited > 1000) || (state === 'disconnected' && waited > STALL_MS) || waited > patience;
     if (!dead) return;

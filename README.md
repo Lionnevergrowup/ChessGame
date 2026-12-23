@@ -63,7 +63,7 @@
 | 未采用 | `*.vercel.app` | 0/14 |
 | 未采用 | `broker.hivemq.com`、`test.mosquitto.org` | 0/12 |
 
-同一天又从 GitHub 的服务器实际建立连接：前两个中继各 10 次全部成功，`mqtt-dashboard.com` 10 次只成功 4 次，所以只当备用。四个 STUN 都正常。
+同一天又从 GitHub 的服务器实际建立连接：前两个中继各 10 次全部成功，`mqtt-dashboard.com` 10 次只成功 4 次，所以只当备用。四个 STUN 都正常。测试中 `broker.emqx.io` 还出现过一次连接正常、消息却只能单向送达的情况，网页检测到这种情况会自动重连。
 
 这只说明测试当时能连上，各地网络会有差别，以后也可能变化。要换服务器，改 `src/config.js` 即可。
 

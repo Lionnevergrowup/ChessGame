@@ -56,7 +56,7 @@ export class Call {
         if (this.pc?.remoteDescription) await this.#flush(this.pc);
       }
     } catch (e) {
-      console.warn('[call]', e); // 看门狗会重拨
+      if (n === this.n) console.warn('[call]', e); // 看门狗会重拨；被新一轮连接取代的旧消息不用管
     }
   }
 

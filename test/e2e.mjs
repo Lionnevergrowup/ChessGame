@@ -128,6 +128,104 @@ const scenarios = {
     assert.ok(wide <= 0, `手机上横向溢出 ${wide}px`);
   },
 
+  async '入门页：每个演示都能亲手走完'(broker) {
+    const a = await player(broker, 'A', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await a.goto(`${base}rules.html`);
+    await a.screenshot({ path: `${SHOTS}/rules-phone.png`, fullPage: true });
+    const demo = (id) => a.locator('.demo', { has: a.locator('h3', { hasText: id }) });
+    const tap = (d, ...squares) => squares.reduce((p, s) => p.then(() => d.locator(`[data-square="${s}"]`).tap()), Promise.resolve());
+    const says = (d, text) => d.locator('.say', { hasText: text }).waitFor();
+    for (const [id, squares, text] of [['短易位', ['e1', 'g1'], '完成'], ['长易位', ['e1', 'c1'], '完成'], ['将死', ['e1', 'e8'], '你赢了']]) {
+      await tap(demo(id), ...squares);
+      await says(demo(id), text);
+    }
+    // 走了别的合法棋：给出提示，可以接着来
+    await demo('短易位').getByRole('button', { name: '重来' }).tap();
+    await tap(demo('短易位'), 'a2', 'a3');
+    await says(demo('短易位'), '练的是另一步');
+    await tap(demo('短易位'), 'e1', 'g1');
+    await says(demo('短易位'), '完成');
+    // 不能易位时 g1 没有圆点
+    await tap(demo('现在不能易位'), 'e1');
+    await demo('现在不能易位').locator('[data-square="e2"].target').waitFor();
+    assert.equal(await demo('现在不能易位').locator('[data-square="g1"].target').count(), 0);
+    await demo('吃过路兵').getByRole('button', { name: '下一步' }).tap();
+    await tap(demo('吃过路兵'), 'e5', 'd6');
+    await says(demo('吃过路兵'), '吃掉了');
+    await demo('吃过路兵').locator('[data-square="d5"][data-piece=""]').waitFor();
+    await tap(demo('兵升变'), 'e7', 'e8');
+    await demo('兵升变').locator('.promotion [aria-label="后"]').tap();
+    await says(demo('兵升变'), '小兵变身');
+    for (const [squares, text] of [[['a8', 'e8'], '第一种'], [['e1', 'd1'], '第二种'], [['d2', 'e3'], '第三种']]) {
+      await tap(demo('被将军了'), ...squares);
+      await says(demo('被将军了'), text);
+      await demo('被将军了').getByRole('button', { name: '重来' }).tap();
+    }
+    await demo('逼和').getByRole('button', { name: '下一步' }).tap();
+    await says(demo('逼和'), '和棋');
+    const wide = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(wide <= 0, `入门页横向溢出 ${wide}px`);
+    await a.click('#back a');
+    await a.waitForSelector('#enter');
+  },
+
+  async '对局中解释特殊走法；打开规则时视频不断'(broker) {
+    const [a, b] = await pair(broker);
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+    await line(a, b, 'e2e4 e7e5 g1f3 g8f6 f1c4 f8c5');
+    await move(a, 'e1g1');
+    await b.locator('#explain', { hasText: '王车易位' }).waitFor();
+    await b.screenshot({ path: `${SHOTS}/explain.png` });
+    const frames = () => b.evaluate(() => document.getElementById('remote-video').getVideoPlaybackQuality().totalVideoFrames);
+    const before = await frames();
+    await b.click('#explain a');
+    await b.frameLocator('#rules-frame').getByRole('heading', { name: '王车易位' }).waitFor();
+    await b.waitForTimeout(600);
+    await b.screenshot({ path: `${SHOTS}/rules-dialog.png` });
+    assert.ok(await b.frameLocator('#rules-frame').locator('#back').isHidden());
+    assert.ok((await frames()) > before + 5, '打开规则后视频停了');
+    await b.click('#rules-close');
+    await line(b, a, 'e8g8 d2d4');
+    await a.locator('#explain').waitFor({ state: 'hidden' });
+  },
+
+  async '连点两下、拒绝摄像头、没有摄像头'(broker) {
+    const deny = (name) => `if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('x', '${name}'); }`;
+    const a = await player(broker, 'A', { init: deny('NotAllowedError') });
+    await a.goto(base);
+    await a.dblclick('#enter');
+    await a.locator('#notice', { hasText: '没有允许使用麦克风和摄像头' }).waitFor();
+    const b = await player(broker, 'B', { init: deny('NotFoundError') });
+    await b.goto(a.url());
+    await b.dblclick('#enter');
+    await b.locator('#notice', { hasText: '没有找到' }).waitFor();
+    await line(a, b, 'e2e4 e7e5 d2d4');
+    await a.locator('#remote-text', { hasText: '对方没开摄像头和麦克风' }).waitFor();
+    // 离开后从首页“回到上次的房间”，同样连点
+    await a.goto('about:blank');
+    await a.goto(base);
+    await a.dblclick('#resume');
+    await piece(a, 'd4', 'wp');
+    await line(b, a, 'e5d4');
+  },
+
+  async '网页打不开时：直接打开文件，用房间码加入'(broker) {
+    const a = await player(broker, 'A');
+    await a.goto(base);
+    await a.click('#enter');
+    const link = await a.waitForFunction(() => location.hash.length > 10 && location.href).then((h) => h.jsonValue());
+    const b = await player(broker, 'B');
+    await b.goto(new URL('../docs/index.html', import.meta.url).href);
+    assert.ok(await b.locator('.lobby [data-rules]').isHidden());
+    await b.fill('#code', '随便写的');
+    await b.click('#join button');
+    await b.locator('#lobby-notice', { hasText: '没有认出房间码' }).waitFor();
+    await b.fill('#code', `来下棋 ${link} 快点`);
+    await b.press('#code', 'Enter');
+    await line(a, b, 'e2e4 c7c5');
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+  },
+
   async '同一浏览器两个窗口也能自己试玩'(broker) {
     const a = await player(broker, 'A');
     await a.goto(base);

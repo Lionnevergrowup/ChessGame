@@ -1,0 +1,141 @@
+// 真正的 Safari 与 Chrome 对局并视频，使用已发布的网页和公网中继。只能在 macOS 上跑。
+//   SITE_URL=https://… node test/safari.mjs [ios]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { browser, move, piece } from './browser.mjs';
+
+const site = process.env.SITE_URL;
+const ios = process.argv[2] === 'ios';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await mkdir('test/shots', { recursive: true });
+
+// ---- 极简 WebDriver 客户端 ----
+const driver = spawn('safaridriver', ['-p', '4445'], { stdio: 'inherit' });
+const call = async (method, path, body) => {
+  const res = await fetch(`http://127.0.0.1:4445${path}`, { method, body: body && JSON.stringify(body) });
+  const { value } = await res.json();
+  if (value?.error) throw new Error(`${path}: ${value.error} ${value.message}`);
+  return value;
+};
+const retry = async (fn, what, ms = 60_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    let last;
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      last = e;
+    }
+    if (Date.now() > end) throw new Error(`等不到：${what} ${last?.message ?? ''}`);
+    await sleep(300);
+  }
+};
+await retry(() => call('GET', '/status'), 'safaridriver', 15_000);
+const capabilities = {
+  browserName: 'Safari',
+  'webkit:WebRTC': { DisableInsecureMediaCapture: true },
+  ...(ios && { platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': 'iPhone' }),
+};
+const { sessionId, capabilities: got } = await retry(() => call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }), 'Safari 会话', ios ? 240_000 : 30_000);
+console.log(got.browserName, got.browserVersion, got.platformName);
+const s = `/session/${sessionId}`;
+const run = (script) => call('POST', `${s}/execute/sync`, { script, args: [] });
+const click = async (css) => {
+  const e = await call('POST', `${s}/element`, { using: 'css selector', value: css });
+  await call('POST', `${s}/element/${Object.values(e)[0]}/click`, {});
+};
+const text = (id) => run(`return document.getElementById('${id}').textContent`);
+const says = (id, part) => retry(async () => (await text(id)).includes(part), `Safari 的 ${id} 显示“${part}”`);
+const shot = async (name) => writeFile(`test/shots/${name}.png`, Buffer.from(await call('GET', `${s}/screenshot`), 'base64'));
+/** Safari 走一步，确认传到 Chrome。 */
+const safariMove = async (page, u, p) => {
+  await says('status', '轮到你走');
+  await click(`[data-square="${u.slice(0, 2)}"]`);
+  await click(`[data-square="${u.slice(2, 4)}"]`);
+  await piece(page, u.slice(2, 4), p);
+};
+
+const tag = ios ? 'iphone' : 'safari';
+let failed = false;
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const page = await context.newPage();
+page.setDefaultTimeout(60_000);
+try {
+  await page.goto(site);
+  await page.click('#enter');
+  await page.waitForFunction(() => location.hash.length > 10);
+
+  await call('POST', `${s}/url`, { url: page.url() });
+  await retry(() => run('return document.readyState === "complete"'), 'Safari 打开网页');
+  await shot(`${tag}-1-invited`);
+  await click('#enter');
+  await says('presence', '在线');
+  console.log('✔ Safari 加入房间');
+
+  await page.locator('#status', { hasText: '轮到你走' }).waitFor();
+  await move(page, 'e2e4');
+  await retry(() => run(`return document.querySelector('[data-square="e4"]').dataset.piece === 'wp'`), 'Safari 收到第一步');
+  await safariMove(page, 'e7e5', 'bp');
+  await move(page, 'g1f3');
+  await safariMove(page, 'g8f6', 'bn');
+  await move(page, 'f1c4');
+  await safariMove(page, 'f8c5', 'bb');
+  await move(page, 'e1g1');
+  await says('explain', '王车易位');
+  await safariMove(page, 'e8g8', 'bk');
+  console.log('✔ 双向走棋、王车易位');
+
+  await retry(async () => {
+    const a = await run(`const v = document.getElementById('remote-video'); return [v.videoWidth, v.currentTime, v.paused]`);
+    await sleep(700);
+    const b = await run(`const v = document.getElementById('remote-video'); return [v.videoWidth, v.currentTime, v.paused]`);
+    return b[0] > 0 && b[1] > a[1] && !b[2];
+  }, 'Safari 看到 Chrome 的画面');
+  console.log('✔ Safari 看到对方画面');
+  const notice = await text('notice');
+  if (notice) console.log('Safari 提示：', notice);
+  await page.waitForFunction(() => {
+    const v = document.getElementById('remote-video');
+    return document.getElementById('remote-cover').classList.contains('clear') && v.videoWidth > 0 && v.getVideoPlaybackQuality().totalVideoFrames > 10;
+  });
+  console.log('✔ Chrome 看到 Safari 的画面');
+  const heard = await run(`const a = document.getElementById('remote-audio'); return [a.paused, a.srcObject.getAudioTracks().length, document.getElementById('unmute').hidden]`);
+  assert.deepEqual(heard, [false, 1, true], '对方的声音没有自动播放');
+  console.log('✔ 声音自动播放');
+
+  await click('#cam');
+  await page.locator('#remote-text', { hasText: '对方没开摄像头' }).waitFor();
+  await click('#cam');
+  await page.waitForFunction(() => document.getElementById('remote-cover').classList.contains('clear'));
+  console.log('✔ 开关摄像头');
+
+  await click('#explain a, .guide [data-rules]');
+  await sleep(1500);
+  await shot(`${tag}-2-rules`);
+  await click('#rules-close');
+  const wide = await run('return document.documentElement.scrollWidth - innerWidth');
+  assert.ok(wide <= 0, `横向溢出 ${wide}px`);
+  await shot(`${tag}-3-game`);
+
+  // 刷新后回到同一局
+  await call('POST', `${s}/refresh`, {});
+  await retry(() => run('return document.readyState === "complete"'), '刷新');
+  await click('#enter');
+  await retry(() => run(`return document.querySelector('[data-square="g8"]').dataset.piece === 'bk'`), '刷新后恢复棋局');
+  await move(page, 'd2d4');
+  await safariMove(page, 'e5d4', 'bp');
+  console.log('✔ 刷新后继续');
+} catch (e) {
+  failed = true;
+  console.log(`✘ ${e.stack}`);
+  const dump = `[...document.querySelectorAll('#status,#presence,#remote-text,#notice,#link,#lobby-notice')].map((e) => e.id + '=' + e.textContent).join(' ; ')`;
+  console.log('Safari：', await run(`return ${dump}`).catch(String));
+  console.log('Chrome：', await page.evaluate(dump).catch(String));
+  await shot(`${tag}-failed`).catch(() => {});
+}
+await call('DELETE', s).catch(() => {});
+driver.kill();
+await browser.close();
+process.exit(failed ? 1 : 0);

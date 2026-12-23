@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c2b2c">
+<meta name="description" content="国际象棋怎么走、特殊走法是什么意思。棋盘可以动手试。">
+<title>国际象棋入门</title>
+<style>/*{{css}}*/</style>
+</head>
+<body>
+<!--{{pieces}}-->
+<header>
+  <p id="back"><a href="./">← 回去下棋</a></p>
+  <h1>国际象棋入门</h1>
+  <p class="lead">第一次玩也能看懂。页面上的棋盘都可以动手点。</p>
+  <nav aria-label="目录">
+    <a href="#goal">怎么算赢</a>
+    <a href="#pieces">六种棋子</a>
+    <a href="#xiangqi">和中国象棋的区别</a>
+    <a href="#castling">王车易位</a>
+    <a href="#en-passant">吃过路兵</a>
+    <a href="#promotion">兵升变</a>
+    <a href="#check">将军和将死</a>
+    <a href="#stalemate">逼和</a>
+    <a href="#draw">和棋</a>
+    <a href="#notation">看懂棋谱</a>
+    <a href="#tips">开局建议</a>
+  </nav>
+</header>
+<main>
+  <section id="goal">
+    <h2>怎么算赢</h2>
+    <p>两个人轮流走，一次走一步，白棋先走。</p>
+    <p>目标只有一个：<strong>困住对方的王，让它无路可逃</strong>，这叫“将死”。吃掉多少棋子不重要，困住王才算赢。</p>
+    <p>走到对方棋子所在的格子，就把它吃掉，拿出棋盘。不能吃自己的棋子。</p>
+  </section>
+
+  <section id="pieces">
+    <h2>六种棋子怎么走</h2>
+    <p>圆点是能走到的格子，圆圈是能吃掉的棋子。除了马，谁都不能跳过别的棋子。</p>
+    <div class="pieces" id="piece-list"></div>
+  </section>
+
+  <section id="xiangqi">
+    <h2>会下中国象棋的人，注意这几点</h2>
+    <ul>
+      <li>棋子放在<strong>格子里</strong>，不是放在线的交叉点上。</li>
+      <li>马<strong>没有“蹩马腿”</strong>，旁边有棋子也照样跳。</li>
+      <li>象<strong>可以过到对面</strong>，斜着走多远都行。</li>
+      <li>王<strong>没有九宫</strong>，满棋盘都能走。两个王可以面对面，但不能紧挨着。</li>
+      <li>兵<strong>往前走，斜着吃</strong>。正前方有棋子就被挡住了，吃不掉它。</li>
+      <li>没有炮。</li>
+      <li>对方没棋可走、又没有被将军，在中国象棋里算你赢，在这里<strong>算和棋</strong>。</li>
+    </ul>
+  </section>
+
+  <section id="castling">
+    <h2>特殊走法一：王车易位</h2>
+    <p>王和车<strong>一起动</strong>的一步，也是唯一能同时动两个棋子的走法。王躲到安全的角落，车也趁机出来。几乎每盘棋都会用到。</p>
+    <p><strong>怎么走：</strong>点王，再点它左边或右边<strong>第二格</strong>。车会自己跳到王的另一边，不用管它。</p>
+    <div class="demos"><div data-demo="short"></div><div data-demo="long"></div></div>
+    <p>这四条都满足才能走：</p>
+    <ol>
+      <li>王和那只车，这盘棋里都还没动过。</li>
+      <li>王和车之间没有别的棋子。</li>
+      <li>王现在没有被将军。</li>
+      <li>王要经过的格子和停下的格子，都没有被对方盯住。</li>
+    </ol>
+    <div class="demos"><div data-demo="blocked"></div></div>
+  </section>
+
+  <section id="en-passant">
+    <h2>特殊走法二：吃过路兵</h2>
+    <p>最容易让新手吓一跳的一步：<strong>走到空格上，旁边的兵却没了</strong>。这不是出错。</p>
+    <p>兵第一次可以走两格，但不能靠这个从对方的兵眼前溜过去。如果它走两格后正好停在你的兵旁边，你可以当它<strong>只走了一格</strong>，照样斜着吃掉它。</p>
+    <div class="demos"><div data-demo="enPassant"></div></div>
+    <ul>
+      <li>只有<strong>兵吃兵</strong>才行。</li>
+      <li>对方的兵必须是<strong>刚刚</strong>一下走了两格。</li>
+      <li>必须<strong>马上吃</strong>。先走了别的，这个机会就没有了。</li>
+    </ul>
+  </section>
+
+  <section id="promotion">
+    <h2>特殊走法三：兵升变</h2>
+    <p>兵一路走到对面最后一排，就必须变成别的棋子：<strong>后、马、车、象</strong>选一个。不能不变，也不能变成王。</p>
+    <div class="demos"><div data-demo="promotion"></div></div>
+    <p>所以别小看兵。快下完的时候，常常是谁的兵先走到头谁就赢。</p>
+  </section>
+
+  <section id="check">
+    <h2>将军和将死</h2>
+    <p>如果下一步就能吃掉对方的王，这叫<strong>“将军”</strong>。被将军的人必须马上解决，不能去走别的。被将军时也不能用王车易位逃跑。</p>
+    <p>解决的办法只有三种：<strong>王躲开</strong>、<strong>派别的棋子挡住</strong>、<strong>把将军的棋子吃掉</strong>。三种都做不到，就是<strong>“将死”</strong>，棋局结束。</p>
+    <div class="demos"><div data-demo="check"></div><div data-demo="mate"></div></div>
+    <p>你不会不小心把王送掉：会让自己的王被吃的走法，这个网页不让走。被将军时，如果某个棋子点了没有圆点，就是因为它救不了王。</p>
+  </section>
+
+  <section id="stalemate">
+    <h2>逼和：快赢时最容易犯的错</h2>
+    <p>轮到一方走，<strong>没有被将军，却一步也走不了</strong>，这盘棋就算和棋。优势再大也没用。</p>
+    <div class="demos"><div data-demo="stalemate"></div></div>
+    <p>所以对方只剩一个王的时候，每一步都先想想：我走完以后，它还有地方去吗？</p>
+  </section>
+
+  <section id="draw">
+    <h2>什么时候算和棋</h2>
+    <dl>
+      <dt>逼和</dt><dd>就是上面说的，自动判和。</dd>
+      <dt>双方同意</dt><dd>点“提和”，对方点“同意和棋”。</dd>
+      <dt>棋子不够</dt><dd>剩下的棋子怎么走都不可能将死，比如只剩两个王。自动判和。</dd>
+      <dt>三次重复</dt><dd>同一个局面出现了三次，轮到走棋的人可以点“判和”。到第五次自动判和。</dd>
+      <dt>五十回合</dt><dd>双方各走了五十步，没人吃过子，也没人动过兵，轮到走棋的人可以点“判和”。到七十五回合自动判和。</dd>
+    </dl>
+  </section>
+
+  <section id="notation">
+    <h2>看懂棋谱</h2>
+    <p>棋盘旁边那串字母，记的是每一步走了什么。竖列用 a 到 h，横排用 1 到 8，每个格子就有了名字，比如 <code>e4</code>。</p>
+    <dl class="codes">
+      <dt>K Q R B N</dt><dd>王、后、车、象、马。兵不写字母。</dd>
+      <dt>e4</dt><dd>兵走到 e4</dd>
+      <dt>Nf3</dt><dd>马走到 f3</dd>
+      <dt>Bxf7</dt><dd>象吃掉 f7 上的棋子，x 就是“吃”</dd>
+      <dt>Qh5+</dt><dd>后走到 h5，加号表示将军</dd>
+      <dt>Re8#</dt><dd>车走到 e8，井号表示将死</dd>
+      <dt>O-O</dt><dd>短易位，O-O-O 是长易位</dd>
+      <dt>e8=Q</dt><dd>兵走到 e8，变成后</dd>
+    </dl>
+  </section>
+
+  <section id="tips">
+    <h2>开局三条建议</h2>
+    <ol>
+      <li>第一步走中间的兵，占住棋盘中央。</li>
+      <li>先把马和象都走出来，别急着动后。后出来太早，会被对方追着打。</li>
+      <li>早点王车易位，把王藏好。</li>
+    </ol>
+    <p id="back2"><a href="./">← 回去下棋</a></p>
+  </section>
+</main>
+<script>/*{{js}}*/</script>
+</body>
+</html>

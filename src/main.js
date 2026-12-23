@@ -13,6 +13,7 @@ const LAST_ROOM = 'chess:last';
 const shareable = location.protocol.startsWith('http');
 
 let session = null;
+let entering = false;
 let room = null;
 let call = null;
 let code = findCode(location.hash);
@@ -71,8 +72,9 @@ async function claimSlot(topic) {
 }
 
 async function enter() {
-  if (session) return;
+  if (entering) return; // 连点两下只算一次
   if (!globalThis.crypto?.subtle) return show($('lobby-notice'), '请用 https 开头的网址打开，或者换用新版浏览器。');
+  entering = true;
   $('enter').disabled = true;
   created = !code;
   code ??= newCode();
@@ -213,6 +215,18 @@ function resultText({ winner, reason }, me) {
   return won ? '将死，你赢了' : '将死，你输了';
 }
 
+/** 新手容易看不懂的走法和结果，当场解释一句。 */
+function explain({ last, over, claim }) {
+  if (over?.reason === 'stalemate') return ['轮到走棋的一方没有被将军，却一步也走不了，所以算和棋。', 'stalemate'];
+  if (over && DRAWS[over.reason] && over.reason !== 'agree') return ['按规则，出现这种情况就算和棋。', 'draw'];
+  if (over) return null;
+  if (claim) return [claim === 'fifty' ? '五十回合没有吃子也没有动兵，行棋的一方可以要求判和。' : '同一个局面出现了三次，行棋的一方可以要求判和。', 'draw'];
+  if (last?.isEnPassant()) return ['吃过路兵：兵走两格想溜过去，被对方的兵当作只走了一格吃掉了。', 'en-passant'];
+  if (last?.isKingsideCastle() || last?.isQueensideCastle()) return ['王车易位：王走两格，车跳到另一边，两个棋子一步走完。', 'castling'];
+  if (last?.isPromotion()) return ['兵升变：兵走到最后一排，变成了别的棋子。', 'promotion'];
+  return null;
+}
+
 function button(text, onClick, className = '') {
   const b = document.createElement('button');
   b.type = 'button';
@@ -281,6 +295,18 @@ function update() {
   if ($('actions').dataset.sig !== sig) {
     $('actions').dataset.sig = sig;
     $('actions').replaceChildren(...actions);
+  }
+  const note = explain(d);
+  const noteKey = note?.join() ?? '';
+  if ($('explain').dataset.key !== noteKey) {
+    $('explain').dataset.key = noteKey;
+    show($('explain'), note?.[0]);
+    if (note && shareable) {
+      const a = document.createElement('a');
+      a.href = `rules.html#${note[1]}`;
+      a.textContent = '详细说明';
+      $('explain').append(' ', a);
+    }
   }
   document.title = mine && peer ? `● 轮到你了` : TITLE;
 
@@ -364,6 +390,17 @@ $('mic').onclick = async () => report(await media.toggleMic());
 $('cam').onclick = async () => report(await media.toggleCam());
 $('unmute').onclick = hear;
 
+// 规则在弹窗里看，不离开页面，视频不会断。手机上切到别的标签页摄像头会停。
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[href^="rules.html"]');
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  $('rules-frame').src = link.getAttribute('href');
+  $('rules').showModal();
+});
+$('rules-close').onclick = () => $('rules').close();
+$('rules').onclose = () => $('rules-frame').removeAttribute('src');
+
 const showKind = () => {
   for (const el of document.querySelectorAll('#turn [data-kind]')) el.hidden = el.dataset.kind !== $('turn-kind').value;
 };
@@ -420,7 +457,10 @@ document.addEventListener('visibilitychange', () => {
 
 board.render(derive(freshState()), { color: 'w', active: null });
 $('with-media').checked = store.get('chess:media') ?? true;
-if (!shareable) $('invite').textContent = '复制房间码';
+if (!shareable) {
+  $('invite').textContent = '复制房间码';
+  for (const a of document.querySelectorAll('[data-rules]')) a.parentElement.hidden = true; // 单独一个文件时没有规则页
+}
 if (code) {
   $('lobby-text').textContent = '对方邀请你下一盘棋。点“加入对局”，浏览器询问时请允许使用摄像头和麦克风。';
   $('enter').textContent = '加入对局';

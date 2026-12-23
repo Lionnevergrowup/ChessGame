@@ -3,26 +3,34 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const html = await readFile('docs/index.html');
-const server = createServer((_, res) => res.setHeader('content-type', 'text/html; charset=utf-8').end(html));
+const playwright = createRequire(import.meta.url)('playwright');
+const name = process.env.BROWSER ?? 'chromium';
+const files = { '/': await readFile('docs/index.html'), '/rules.html': await readFile('docs/rules.html') };
+const server = createServer((req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.end(files[req.url.split('?')[0]] ?? '404');
+});
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 export const base = `http://127.0.0.1:${server.address().port}/`;
-export const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL,
-  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-});
+// 都使用假摄像头，并跳过授权询问
+export const browser = await playwright[name].launch(
+  name === 'firefox'
+    ? { firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0 } }
+    : { channel: process.env.BROWSER_CHANNEL, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+);
 
 export const errors = [];
 /** 一个玩家 = 一个独立的浏览器环境。 */
-export async function player(broker, name, { config, onSocket, ...options } = {}) {
+export async function player(broker, who, { config, onSocket, init, ...options } = {}) {
+  if (name === 'firefox') delete options.isMobile; // Firefox 不支持模拟手机
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript((c) => (globalThis.__CHESS_CONFIG__ = c), { relays: [{ url: broker?.url }], iceServers: [], ...config });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   if (onSocket) page.on('websocket', onSocket);
-  page.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
-  page.on('console', (m) => m.type() === 'error' && !/WebSocket|ERR_/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
+  page.on('pageerror', (e) => errors.push(`${who}: ${e.stack}`));
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|wss?:|ERR_/.test(m.text()) && errors.push(`${who}: ${m.text()}`));
   return page;
 }
 export const sq = (page, s) => page.locator(`[data-square="${s}"]`);

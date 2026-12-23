@@ -1,26 +1,4 @@
-:root {
-  --felt: #1c2b2c;
-  --raised: #263a3b;
-  --line: #3d5554;
-  --text: #edf2ec;
-  --muted: #a9bdb7;
-  --gold: #f0c24b;
-  --ink: #1c2b2c;
-  --red: #ef8d78;
-  --light: #e4e9df;
-  --dark: #62877f;
-  --gap: 16px;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; margin: 0; }
-[hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  background: var(--felt);
-  color: var(--text);
-  font: 16px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  min-height: 100dvh;
-}
+@import './base.css';
 
 /* ---- 布局：宽屏左棋盘右视频，竖屏从上到下 ---- */
 main {
@@ -41,32 +19,6 @@ main {
 [data-view="lobby"] :is(.video, .panel, .player),
 [data-view="room"] .lobby { display: none; }
 
-/* ---- 按钮与输入 ---- */
-button, input, select { font: inherit; color: inherit; border-radius: 8px; }
-button {
-  min-height: 40px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  cursor: pointer;
-}
-button:hover:not(:disabled) { border-color: var(--muted); }
-button:disabled { opacity: .55; cursor: default; }
-button.primary { background: var(--gold); border-color: var(--gold); color: var(--ink); font-weight: 600; }
-button.primary:hover { background: #f7d275; }
-button.danger { background: var(--red); border-color: var(--red); color: var(--ink); font-weight: 600; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-input:not([type="checkbox"]), select {
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  background: var(--felt);
-}
-::placeholder { color: var(--muted); opacity: 1; }
-.row { display: flex; gap: 8px; }
-.row button { flex: none; }
-.row.end { justify-content: flex-end; }
 .notice { padding: 10px 12px; border-radius: 8px; background: #4a2f2b; color: #ffe1d9; font-size: 14px; }
 
 /* ---- 首页 ---- */
@@ -124,59 +76,6 @@ input:not([type="checkbox"]), select {
 .presence { color: var(--muted); font-size: 14px; }
 .presence[data-on="true"] { color: #8fd3a8; }
 
-/* ---- 棋盘 ---- */
-.board {
-  position: relative;
-  display: grid;
-  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 4px;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-.square {
-  position: relative;
-  display: block;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  cursor: default;
-  -webkit-tap-highlight-color: transparent;
-}
-.square.light { background: var(--light); color: #4d6f68; }
-.square.dark { background: var(--dark); color: var(--light); }
-.square.light.last { background: #f0dc8c; }
-.square.dark.last { background: #b9a84f; }
-.square.light.selected { background: #f2c14b; }
-.square.dark.selected { background: #d9a730; }
-.square.check { background: #e4705c; }
-.square.own { cursor: grab; touch-action: none; }
-.square.target { cursor: pointer; }
-.square.target::after {
-  content: "";
-  position: absolute;
-  inset: 35%;
-  border-radius: 50%;
-  background: rgb(20 38 38 / .38);
-}
-.square.capture::after { inset: 4%; background: none; border: calc(var(--size) / 110) solid rgb(20 38 38 / .42); }
-.square.hover { box-shadow: inset 0 0 0 4px var(--gold); }
-.square:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--gold); z-index: 1; }
-.piece { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.piece.dragging { z-index: 5; }
-.square:has(.dragging) { z-index: 5; cursor: grabbing; }
-.rank, .file { position: absolute; font-size: clamp(9px, calc(var(--size) / 55), 13px); font-weight: 600; line-height: 1; }
-.rank { top: 5%; left: 5%; }
-.file { bottom: 5%; right: 6%; }
-.promotion { position: absolute; inset: 0; z-index: 6; background: rgb(14 22 22 / .55); }
-.choices { position: absolute; top: 0; width: 12.5%; display: grid; }
-.choices button { position: relative; aspect-ratio: 1; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #fff; }
-.choices button:hover, .choices button:focus-visible { background: var(--gold); }
-
 /* ---- 状态、棋谱 ---- */
 .status { font-size: 21px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -196,6 +95,14 @@ input:not([type="checkbox"]), select {
 }
 .moves li { padding: 1px 0; }
 .moves li[data-n]::before { content: attr(data-n); display: inline-block; width: 2.4em; color: var(--muted); }
+
+.explain { color: var(--muted); font-size: 15px; }
+.guide { font-size: 15px; color: var(--muted); }
+
+/* ---- 规则弹窗 ---- */
+#rules { width: min(860px, 100vw - 16px); height: calc(100dvh - 16px); max-height: none; padding: 0; overflow: hidden; background: var(--felt); }
+#rules iframe { display: block; width: 100%; height: 100%; border: 0; }
+#rules-close { position: absolute; top: 10px; right: 22px; z-index: 1; box-shadow: 0 2px 10px rgb(0 0 0 / .45); }
 
 /* ---- 中继设置 ---- */
 dialog {
@@ -220,7 +127,9 @@ dialog label { display: grid; gap: 4px; font-size: 14px; }
   main {
     --gap: 10px;
     --bar: 32px;
-    --size: min(100vw - 20px, 100dvh - 330px);
+    --video: 20dvh;
+    /* 其余部分的高度：间距、视频按钮、两行棋手、状态和一排操作按钮，保证一屏放得下 */
+    --size: min(100vw - var(--gap) * 2, 100dvh - var(--video) - var(--bar) * 2 - var(--gap) * 6 - 114px);
     grid-template: "video" "play" "panel" / minmax(0, 1fr);
     justify-items: center;
     align-content: start;
@@ -230,7 +139,7 @@ dialog label { display: grid; gap: 4px; font-size: 14px; }
   .video, .panel, .lobby { width: 100%; max-width: 640px; }
   .lobby { grid-area: video; padding: 14px 6px 6px; }
   .video { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .remote, .self { position: relative; inset: auto; width: 100%; aspect-ratio: 4 / 3; max-height: 20dvh; border-radius: 8px; box-shadow: none; }
+  .remote, .self { position: relative; inset: auto; width: 100%; aspect-ratio: 4 / 3; max-height: var(--video); border-radius: 8px; box-shadow: none; }
   .controls { grid-column: 1 / -1; margin: 0; }
   .remote .cover { padding: 8px; gap: 8px; font-size: 14px; line-height: 1.4; }
   .remote .cover button { min-height: 36px; padding: 4px 10px; font-size: 14px; }
@@ -239,11 +148,14 @@ dialog label { display: grid; gap: 4px; font-size: 14px; }
   .status { font-size: 19px; }
   .moves { max-height: 130px; }
 }
-/* 横放的手机：高度很小 */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  main { --gap: 8px; --bar: 28px; --video: 17dvh; }
+  .remote .cover { padding: 6px; gap: 6px; font-size: 13px; line-height: 1.3; }
+}
+/* 横放的手机：棋盘占满高度并固定住，右边一栏可以滚动 */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
   main { --gap: 8px; --bar: 26px; height: auto; min-height: 100dvh; }
+  .play { align-self: start; position: sticky; top: var(--gap); }
+  .remote { max-height: 40dvh; }
   .status { font-size: 17px; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  button:not(.square) { transition: background-color .12s, border-color .12s; }
 }

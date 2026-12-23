@@ -32,6 +32,8 @@
 | 同一局面三次、五十回合无进展 | 轮到自己走时可以点“判和” |
 | 协议和棋 | 一方提和，另一方同意 |
 
+对局中走出特殊走法时，会当场给一句解释。不会下的人可以看网页里的 **国际象棋入门**（`docs/rules.html`），里面的棋盘都能动手试。
+
 没有计时。走法判断使用 [chess.js](https://github.com/jhlywa/chess.js)。
 
 ## 视频连不上怎么办
@@ -45,7 +47,7 @@
 
 ## 工作原理
 
-- **网页**：`docs/index.html` 一个文件包含全部内容，不引用任何外部资源。
+- **网页**：`docs/index.html` 一个文件包含全部内容，不引用任何外部资源。入门介绍是另一个独立文件 `docs/rules.html`。
 - **碰头与走棋**：同时连接三个公共 MQTT 中继，任意一个通就能玩。消息用 AES-256-GCM 加密，密钥由链接 `#` 后面的房间码生成，中继只能看到密文。
 - **视频**：WebRTC 点对点。连上之后棋步也会走直连，中继断了也不影响。
 - **同步**：双方各存一份完整棋局并互相合并，丢包、乱序、同时操作、刷新页面都能恢复一致。
@@ -72,10 +74,11 @@
 ```sh
 npm install
 npm run dev        # http://localhost:8000，改完自动重建
-npm run build      # 生成 docs/index.html，需要一起提交
+npm run build      # 生成 docs/ 下的网页，需要一起提交
 npm test           # 规则、同步、网络
 npm run test:e2e   # 两个真实浏览器对弈，需要 Playwright
 npm run test:live  # 用真实的公网中继测试
+SITE_URL=网址 node test/safari.mjs  # 真正的 Safari 对 Chrome，需要 macOS
 ```
 
 棋子图案来自 [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard)，作者 Cburnett 与 Rfc1394，经 [cm-chessboard](https://github.com/shaack/cm-chessboard) 修改，许可为 CC BY-SA 3.0。

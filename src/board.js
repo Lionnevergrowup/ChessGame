@@ -21,21 +21,24 @@ export class Board {
     root.addEventListener('keydown', (e) => this.#keys(e));
   }
 
-  /** @param {{chess, last, check, turn}} d */
-  render(d, { color, active }) {
+  /**
+   * @param {{chess, last, check, turn}} d
+   * @param {{color: string, active: string|null, marks?: string}} o  marks：不用点选就标出这个格子上棋子的走法
+   */
+  render(d, { color, active, marks = null }) {
     if (color !== this.color) {
       this.color = color;
       this.#build();
     }
     const fen = d.chess.fen();
     const moved = fen !== this.fen;
-    if (moved || active !== this.active) {
-      this.selected = null;
+    if (moved || active !== this.active || marks) {
+      this.selected = marks;
       this.#endDrag();
       this.#closePromotion();
     }
     this.active = active;
-    this.moves = active ? d.chess.moves({ verbose: true }) : [];
+    this.moves = active || marks ? d.chess.moves({ verbose: true }) : [];
     for (const [name, el] of this.squares) {
       const p = d.chess.get(name);
       const id = p ? p.color + p.type : '';
@@ -191,13 +194,21 @@ export class Board {
     return document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.classList.contains('square') && this.root.contains(x))?.dataset.square;
   }
 
-  #slide({ from, to }) {
+  #slide(move) {
     if (calm.matches) return;
+    this.#glide(move.from, move.to);
+    // 易位时车也要一起滑过去，不然看不出它是从哪里来的
+    const rank = move.from[1];
+    if (move.isKingsideCastle()) this.#glide(`h${rank}`, `f${rank}`);
+    if (move.isQueensideCastle()) this.#glide(`a${rank}`, `d${rank}`);
+  }
+
+  #glide(from, to) {
     const a = this.squares.get(from).getBoundingClientRect();
     const b = this.squares.get(to).getBoundingClientRect();
     this.squares.get(to).querySelector('.piece')?.animate(
       [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)`, zIndex: 3 }, { transform: 'none', zIndex: 3 }],
-      { duration: 170, easing: 'ease-out' },
+      { duration: 200, easing: 'ease-out' },
     );
   }
 

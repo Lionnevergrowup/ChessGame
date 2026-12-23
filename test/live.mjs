@@ -1,0 +1,41 @@
+// 用真实的公网服务器测试 src/config.js 里的每一个中继和 STUN。需要能直接上网的机器。
+import assert from 'node:assert/strict';
+import { defaults } from '../src/config.js';
+import { browser, line, pair, runAll, seesVideo } from './browser.mjs';
+
+const relays = defaults.relays.map((relay) => [
+  `中继 ${relay.url}`,
+  async () => {
+    const config = { relays: [relay], iceServers: defaults.iceServers };
+    const [a, b] = await pair(null, { config }, { config });
+    await line(a, b, 'e2e4 e7e5 g1f3 b8c6');
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+  },
+]);
+
+/** 单个 STUN 偶尔不通不要紧，至少两个可用才算通过。 */
+const stun = async () => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('about:blank');
+  const found = await page.evaluate(
+    (servers) =>
+      Promise.all(
+        servers.map(async (s) => {
+          const pc = new RTCPeerConnection({ iceServers: [s] });
+          pc.createDataChannel('x');
+          const ok = new Promise((resolve) => {
+            pc.onicecandidate = (e) => e.candidate?.type === 'srflx' && resolve(true);
+            setTimeout(() => resolve(false), 8000);
+          });
+          await pc.setLocalDescription();
+          return [s.urls, await ok];
+        }),
+      ),
+    defaults.iceServers,
+  );
+  const text = found.map(([url, ok]) => `${ok ? '✔' : '✘'} ${url}`).join('  ');
+  assert.ok(found.filter(([, ok]) => ok).length >= 2, text);
+  return text;
+};
+
+process.exit((await runAll([...relays, ['STUN', stun]])) ? 0 : 1);

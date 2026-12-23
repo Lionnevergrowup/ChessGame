@@ -1,0 +1,23 @@
+{
+  "name": "chessgame",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "两个人的国际象棋：在线对弈 + 视频通话，纯静态网页，无需服务器",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "node test/e2e.mjs",
+    "test:live": "node test/live.mjs"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0"
+  },
+  "devDependencies": {
+    "aedes": "^2.2.0",
+    "esbuild": "^0.28.2",
+    "node-turn": "^0.0.6",
+    "ws": "^8.23.4"
+  }
+}

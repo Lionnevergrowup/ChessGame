@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c2b2c">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="两个人的国际象棋：发个链接，边下棋边视频。">
+<title>两个人的国际象棋</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath fill='%23e4e9df' d='M0 0h8v8H0z'/%3E%3Cpath fill='%2362877f' d='M4 0h4v4H4zM0 4h4v4H0z'/%3E%3C/svg%3E">
+<style>/*{{css}}*/</style>
+</head>
+<body data-view="lobby">
+<!--{{pieces}}-->
+<main>
+  <section class="lobby" id="lobby">
+    <h1>两个人的国际象棋</h1>
+    <p id="lobby-text">创建房间，把链接发给对方，就能边下棋边视频。不用注册，也不用装软件。</p>
+    <button type="button" class="primary" id="enter">创建房间</button>
+    <button type="button" id="resume" hidden>回到上次的房间</button>
+    <label class="check"><input type="checkbox" id="with-media" checked> 进入时打开摄像头和麦克风</label>
+    <form id="join">
+      <label for="code">收到了对方的链接或房间码？</label>
+      <div class="row"><input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴到这里"><button>加入</button></div>
+    </form>
+    <p class="notice" id="lobby-notice" role="alert" hidden></p>
+  </section>
+
+  <section class="video" aria-label="视频通话">
+    <div class="tile remote">
+      <video id="remote-video" autoplay playsinline muted></video>
+      <audio id="remote-audio" autoplay></audio>
+      <div class="cover" id="remote-cover">
+        <p id="remote-text"></p>
+        <button type="button" class="primary" id="invite" hidden>复制邀请链接</button>
+        <button type="button" id="unmute" hidden>点这里听对方的声音</button>
+      </div>
+    </div>
+    <div class="tile self">
+      <video id="self-video" autoplay playsinline muted></video>
+      <div class="cover" id="self-cover"><p>摄像头已关</p></div>
+    </div>
+    <div class="controls">
+      <button type="button" id="mic" aria-pressed="false">开麦克风</button>
+      <button type="button" id="cam" aria-pressed="false">开摄像头</button>
+      <button type="button" id="open-turn">视频连不上？</button>
+    </div>
+  </section>
+
+  <section class="play">
+    <div class="player" id="player-top"><i class="stone"></i><b>对方</b><span class="presence" id="presence"></span></div>
+    <div class="board" id="board" role="group" aria-label="棋盘"></div>
+    <div class="player" id="player-me"><i class="stone"></i><b>你</b><span class="presence" id="link"></span></div>
+  </section>
+
+  <section class="panel">
+    <p class="status" id="status" role="status"></p>
+    <div class="actions" id="actions"></div>
+    <p class="notice" id="notice" role="alert" hidden></p>
+    <ol class="moves" id="moves" aria-label="棋谱" tabindex="0"></ol>
+  </section>
+</main>
+
+<dialog id="turn">
+  <form method="dialog">
+    <h2>视频连不上？</h2>
+    <p>视频是两台设备直接相连的。有些网络（常见于手机流量、公司网络）不允许直连，需要一个中继服务器转发。<strong>棋局不受影响，可以照常下。</strong></p>
+    <p>先试试：两边都换成家里的 Wi-Fi，然后刷新页面。还不行的话，由其中一人注册一个免费中继填在下面，另一人不用做任何事。</p>
+    <label>服务商
+      <select id="turn-kind"><option value="cloudflare">Cloudflare Realtime TURN</option><option value="turn">其他（ExpressTURN 等）</option></select>
+    </label>
+    <div data-kind="cloudflare">
+      <label>TURN Token ID <input id="cf-id" autocomplete="off" spellcheck="false"></label>
+      <label>API Token <input id="cf-token" type="password" autocomplete="off"></label>
+    </div>
+    <div data-kind="turn">
+      <label>服务器地址 <input id="turn-urls" autocomplete="off" spellcheck="false" placeholder="turn:example.com:3478"></label>
+      <label>用户名 <input id="turn-user" autocomplete="off" spellcheck="false"></label>
+      <label>密码 <input id="turn-pass" type="password" autocomplete="off"></label>
+    </div>
+    <p class="hint">只保存在这台设备的浏览器里。发给对方的只有视频中继的登录凭据，而且是加密发送。</p>
+    <p class="notice" id="turn-notice" role="alert" hidden></p>
+    <div class="row end">
+      <button type="button" id="turn-clear">清除</button>
+      <button value="cancel">取消</button>
+      <button type="button" class="primary" id="turn-save">保存并重连</button>
+    </div>
+  </form>
+</dialog>
+<script>/*{{js}}*/</script>
+</body>
+</html>

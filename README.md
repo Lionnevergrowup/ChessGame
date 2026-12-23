@@ -1,1 +1,79 @@
-# ChessGame
+# 两个人的国际象棋
+
+发一条链接给对方，就能边下棋边视频。不用注册、不用装软件、没有服务器，全部免费。
+
+## 怎么玩
+
+1. 打开网页，点 **创建房间**，允许使用摄像头和麦克风。
+2. 点 **复制邀请链接**，发给对方。
+3. 对方打开链接，点 **加入对局**，就可以开始了。创建房间的人先执白，之后每局换先。
+
+这条链接可以一直用：关掉网页后再打开，会回到同一局。房间只能进两个人，只有拿到链接的人能进来。
+
+在微信里收到链接时，请点右上角“···”选择 **在浏览器打开**，微信自带的浏览器可能无法视频。
+
+## 发布成网页（只需做一次）
+
+仓库的 **Settings → Pages → Build and deployment**：Source 选 `Deploy from a branch`，Branch 选 `main`，目录选 `/docs`，点 Save。
+一两分钟后网址就是 `https://<用户名>.github.io/ChessGame/`。
+
+**万一在中国打不开**，有两个办法。两个人用的网址不必相同，只要房间码一样就能连上：
+
+- 把 `docs/index.html` 上传到其他免费托管，例如 Cloudflare Pages。
+- 直接把 `docs/index.html` 这个文件发给对方，用电脑上的 Chrome 或 Edge 打开，粘贴房间码加入。
+
+## 规则
+
+合法着法、王车易位、吃过路兵、兵升变（后、车、象、马）、将军、将死、逼和都按国际象棋规则执行。
+
+| 和棋 | 方式 |
+| --- | --- |
+| 逼和、子力不足、同一局面五次、七十五回合无进展 | 自动判和 |
+| 同一局面三次、五十回合无进展 | 轮到自己走时可以点“判和” |
+| 协议和棋 | 一方提和，另一方同意 |
+
+没有计时。走法判断使用 [chess.js](https://github.com/jhlywa/chess.js)。
+
+## 视频连不上怎么办
+
+视频是两台设备直接相连的，不经过任何服务器。有些网络不允许直连，常见于手机流量和公司网络。**这时棋局照常进行**，只是没有画面。
+
+1. 先换成家里的 Wi-Fi，刷新页面再试。
+2. 还不行，由其中一人注册一个免费的 TURN 中继，点网页上的 **视频连不上？** 填进去。另一人不用做任何事。
+   - [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/)：每月 1000 GB 免费。
+   - [ExpressTURN](https://www.expressturn.com/)：免费档每月 1000 GB。
+
+## 工作原理
+
+- **网页**：`docs/index.html` 一个文件包含全部内容，不引用任何外部资源。
+- **碰头与走棋**：同时连接三个公共 MQTT 中继，任意一个通就能玩。消息用 AES-256-GCM 加密，密钥由链接 `#` 后面的房间码生成，中继只能看到密文。
+- **视频**：WebRTC 点对点。连上之后棋步也会走直连，中继断了也不影响。
+- **同步**：双方各存一份完整棋局并互相合并，丢包、乱序、同时操作、刷新页面都能恢复一致。
+
+服务器是按中国大陆的实测结果选的。2026-12-23 用 [Globalping](https://globalping.io) 从大陆十几个家用和移动网络节点测试：
+
+| 用途 | 地址 | 连通 |
+| --- | --- | --- |
+| 网页 | `*.github.io` | 13/14 |
+| 网页（备用） | `*.pages.dev` | 14/14 |
+| 中继 | `broker.emqx.io` | 12/12 |
+| 中继 | `mqtt-dashboard.com` | 12/12 |
+| 中继 | `public.cloud.shiftr.io` | 11/12 |
+| STUN | `stun.miwifi.com`、`stun.chat.bilibili.com` | 12/12 |
+| 未采用 | `*.vercel.app` | 0/14 |
+| 未采用 | `broker.hivemq.com`、`test.mosquitto.org` | 0/12 |
+
+这只说明测试当时能连上，各地网络会有差别，以后也可能变化。要换服务器，改 `src/config.js` 即可。
+
+## 开发
+
+```sh
+npm install
+npm run dev        # http://localhost:8000，改完自动重建
+npm run build      # 生成 docs/index.html，需要一起提交
+npm test           # 规则、同步、网络
+npm run test:e2e   # 两个真实浏览器对弈，需要 Playwright
+npm run test:live  # 用真实的公网中继测试
+```
+
+棋子图案来自 [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard)，作者 Cburnett 与 Rfc1394，经 [cm-chessboard](https://github.com/shaack/cm-chessboard) 修改，许可为 CC BY-SA 3.0。

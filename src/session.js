@@ -6,11 +6,14 @@ const BEAT_MS = 4_000;
 const DIRECT_RELAY_BEAT_MS = 20_000; // 直连建立后，中继上只需偶尔报到
 const FULL_MS = 45_000;
 
-// 公共中继是集群，偶尔会出现连接正常、消息却只能单向送达的情况，重连换个节点就好。
-// 对方的心跳里写着他看到了谁，据此判断他能不能听到我。
+// 公共中继是集群，会出现连接正常、消息却只能单向送达的情况，换个节点重连就好。
+// 实测多半是“听不到的一方”订阅没生效，而他只会觉得没人在，所以独自等待时也要重连。
+// 能听到的一方可以从对方心跳里“看到了谁”判断对方听不到自己，同样重连。
+// 每多试一次就多等一会儿，最长 30 秒。
+const ALONE_MS = 6_000;
 const DEAF_NEW_MS = 5_000; // 刚遇到对方，他却一直没回应我
 const DEAF_MS = 10_000; // 原本互通，后来他听不到我了
-const ALONE_MS = 30_000; // 一直没人来，也可能是双向都不通
+const PATIENCE_MAX_MS = 30_000;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -21,10 +24,11 @@ export class Session {
    * @param {string} o.sid   本次打开页面的编号（刷新后改变）
    * @param {(msg: object, opts?: {relay?: boolean}) => void} o.send
    * @param {() => boolean} o.direct  是否已有直连通道
+   * @param {() => boolean} o.connected  是否连上了至少一个中继
    * @param {() => void} o.reconnect  重新连接所有中继
    */
-  constructor({ id, sid, seat = null, state = null, send, direct, reconnect, onChange, onPeer, onSignal, now = Date.now }) {
-    Object.assign(this, { id, sid, seat, send, direct, reconnect, onChange, onPeer, onSignal, now });
+  constructor({ id, sid, seat = null, state = null, send, direct, connected, reconnect, onChange, onPeer, onSignal, now = Date.now }) {
+    Object.assign(this, { id, sid, seat, send, direct, connected, reconnect, onChange, onPeer, onSignal, now });
     this.state = (state && parseState(state)) ?? freshState();
     this.boot = now();
     this.peer = null;
@@ -35,6 +39,7 @@ export class Session {
     this.lastBeat = 0;
     this.lastRelayBeat = 0;
     this.heardAt = now(); // 上次确认对方能听到我
+    this.strikes = 0; // 从那以后重连过几次
   }
 
   get online() {
@@ -93,10 +98,12 @@ export class Session {
     }
     if (this.peer?.announced && !this.online) this.#gone();
     const direct = this.direct();
-    if (direct) this.heardAt = t;
+    if (direct) this.strikes = 0;
+    if (direct || this.full || !this.connected()) this.heardAt = t;
     const patience = !this.online ? ALONE_MS : this.peer.mutual ? DEAF_MS : DEAF_NEW_MS;
-    if (t - this.heardAt >= patience) {
+    if (t - this.heardAt >= Math.min(patience * 1.6 ** this.strikes, PATIENCE_MAX_MS)) {
       this.heardAt = t;
+      this.strikes++;
       this.reconnect();
     }
     if (t - this.lastRelayBeat >= (direct ? DIRECT_RELAY_BEAT_MS : BEAT_MS)) this.sync();
@@ -148,7 +155,10 @@ export class Session {
     this.fullAt = 0;
     const isNew = this.peer?.sid !== m.s || !this.peer.announced;
     const mutual = m.peer === this.id;
-    if (mutual || isNew) this.heardAt = this.now();
+    if (mutual || isNew) {
+      this.heardAt = this.now();
+      this.strikes = 0;
+    }
     this.peer = {
       id: m.i,
       sid: m.s,

@@ -27,14 +27,29 @@ async function reliability(relay) {
         b.publish(new TextEncoder().encode('B'));
         await wait(500);
       }
+      // 单向失灵时，让听不到的一方重连，看能不能恢复
+      const deaf = !got.A && got.B ? 'A' : got.A && !got.B ? 'B' : null;
+      let cured = 0;
+      for (let k = 1; deaf && !cured && k <= 6; k++) {
+        (deaf === 'A' ? a : b).restart();
+        for (let j = 0; j < 5; j++) {
+          await wait(500);
+          (deaf === 'A' ? b : a).publish(new TextEncoder().encode(deaf === 'A' ? 'B' : 'A'));
+        }
+        if (got[deaf]) cured = k;
+      }
       a.close();
       b.close();
-      return got;
+      return { ...got, deaf, cured };
     }),
   );
-  const both = pairs.filter((p) => p.A && p.B).map((p) => Math.max(p.A, p.B)).sort((x, y) => x - y);
-  const oneWay = pairs.filter((p) => !p.A !== !p.B).length;
-  return `双向 ${both.length}/${PAIRS}（中位 ${both[both.length >> 1]}ms），单向失灵 ${oneWay}，全不通 ${PAIRS - both.length - oneWay}`;
+  const both = pairs.filter((p) => p.A && p.B && !p.deaf).map((p) => Math.max(p.A, p.B)).sort((x, y) => x - y);
+  const deaf = pairs.filter((p) => p.deaf);
+  return [
+    `双向 ${both.length}/${PAIRS}（中位 ${both[both.length >> 1]}ms）`,
+    `单向失灵 ${deaf.length}${deaf.length ? `（重连几次后恢复：${deaf.map((p) => p.cured || '没恢复').join('、')}）` : ''}`,
+    `全不通 ${PAIRS - both.length - deaf.length}`,
+  ].join('，');
 }
 
 let working = 0;
@@ -73,14 +88,21 @@ const stun = async () => {
     (servers) =>
       Promise.all(
         servers.map(async (s) => {
-          const pc = new RTCPeerConnection({ iceServers: [s] });
-          pc.createDataChannel('x');
-          const ok = new Promise((resolve) => {
-            pc.onicecandidate = (e) => e.candidate?.type === 'srflx' && resolve(true);
-            setTimeout(() => resolve(false), 8000);
-          });
-          await pc.setLocalDescription().catch(() => new Promise((r) => setTimeout(r, 500)).then(() => pc.setLocalDescription())); // 浏览器偶发错误，重试一次
-          return [s.urls, await ok];
+          for (let k = 0; k < 3; k++) {
+            const pc = new RTCPeerConnection({ iceServers: [s] });
+            pc.createDataChannel('x');
+            const ok = new Promise((resolve) => {
+              pc.onicecandidate = (e) => e.candidate?.type === 'srflx' && resolve(true);
+              setTimeout(() => resolve(false), 8000);
+            });
+            try {
+              await pc.setLocalDescription();
+              return [s.urls, await ok];
+            } catch {
+              pc.close(); // 浏览器偶发的内部错误，换一个新连接就好，网页里也是这样处理的
+            }
+          }
+          return [s.urls, false];
         }),
       ),
     defaults.iceServers,

@@ -241,6 +241,18 @@ const scenarios = {
     assert.ok(Date.now() - t < 12_000, `用了 ${Date.now() - t}ms`);
   },
 
+  async '切到后台被暂停的画面，回来后恢复播放'(broker) {
+    const [a, b] = await pair(broker);
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+    const media = `['remote-video', 'self-video', 'remote-audio'].map((id) => document.getElementById(id))`;
+    await a.evaluate(`Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); ${media}.forEach((m) => m.pause())`);
+    await a.waitForTimeout(300);
+    assert.ok(await a.evaluate(`${media}.every((m) => m.paused)`));
+    await a.evaluate(`delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'))`);
+    await seesVideo(a);
+    assert.ok(await a.evaluate(`${media}.every((m) => !m.paused)`));
+  },
+
   async '同一浏览器两个窗口也能自己试玩'(broker) {
     const a = await player(broker, 'A');
     await a.goto(base);

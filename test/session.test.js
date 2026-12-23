@@ -18,7 +18,7 @@ function world({ loss = 0, dup = 0, seed = 1 } = {}) {
       const s = { id, off: false, log: [], reconnects: 0 };
       const sid = `${id}-${count++}`;
       s.session = new Session({
-        id, sid, ...saved, now: () => t, direct: () => false,
+        id, sid, ...saved, now: () => t, direct: () => false, connected: () => true,
         reconnect: () => { s.reconnects++; w.onReconnect?.(s); },
         send: (m) => {
           if (s.off) return;
@@ -170,26 +170,34 @@ test('只处理来自当前对手、发给自己的视频信令', () => {
   assert.equal(a.log.length, 1);
 });
 
-test('中继单向失灵时，能听到对方的一方主动重连', () => {
+test('中继单向失灵：无论该由哪一方重连才能修好，都能很快恢复', () => {
+  for (const fixer of ['a', 'b']) {
+    const w = world();
+    const a = w.join('a', { seat: 0 });
+    w.flush();
+    w.blocked = (from, to) => from.id === 'a' && to.id === 'b'; // b 听不到 a
+    w.onReconnect = (s) => s.id === fixer && (w.blocked = () => false);
+    const b = w.join('b');
+    w.flush();
+    assert.ok(a.session.online && !b.session.online);
+    w.run(12);
+    assert.ok(b.session.online, `${fixer} 重连后应当恢复`);
+
+    // 下到一半才失灵也能恢复
+    w.blocked = (from, to) => from.id === 'b' && to.id === 'a';
+    move(a, 'e2e4');
+    w.flush();
+    assert.ok(move(b, 'e7e5'));
+    w.run(60);
+    assert.deepEqual(a.session.state.moves, ['e2e4', 'e7e5']);
+  }
+});
+
+test('独自等人时重连越来越稀疏，不会一直折腾中继', () => {
   const w = world();
   const a = w.join('a', { seat: 0 });
-  w.flush();
-  w.blocked = (from, to) => from.id === 'a' && to.id === 'b'; // b 听不到 a
-  w.onReconnect = () => (w.blocked = () => false);
-  const b = w.join('b');
-  w.flush();
-  assert.ok(a.session.online && !b.session.online);
-  w.run(12);
-  assert.deepEqual([a.reconnects, b.reconnects], [1, 0]);
-  assert.ok(b.session.online);
-
-  // 下到一半才失灵也能恢复
-  w.blocked = (from, to) => from.id === 'b' && to.id === 'a';
-  move(a, 'e2e4');
-  w.flush();
-  assert.ok(move(b, 'e7e5'));
-  w.run(30);
-  assert.deepEqual(a.session.state.moves, ['e2e4', 'e7e5']);
+  w.run(600);
+  assert.ok(a.reconnects >= 15 && a.reconnects <= 25, `${a.reconnects}`);
 });
 
 test('双向都不通、独自等待时会定期重连；一切正常时不会', () => {

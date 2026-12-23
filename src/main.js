@@ -95,6 +95,7 @@ async function enter() {
     state: saved?.state,
     send: (m, o) => room?.send(m, o),
     direct: () => !!room?.direct,
+    connected: () => !!room?.connected,
     reconnect: () => room?.reconnect(),
     onChange: update,
     onPeer: startCall,
@@ -160,6 +161,14 @@ function hear() {
     (e) => ($('unmute').hidden = e.name !== 'NotAllowedError'),
   );
 }
+
+/** 切到后台、接电话等会让浏览器暂停画面和声音，回来后要主动恢复。 */
+function resumePlayback() {
+  if (document.visibilityState !== 'visible') return;
+  for (const id of ['remote-video', 'self-video']) if ($(id).srcObject && $(id).paused) $(id).play().catch(() => {});
+  if ($('remote-audio').srcObject && $('remote-audio').paused) hear();
+}
+for (const id of ['remote-video', 'self-video', 'remote-audio']) $(id).addEventListener('pause', () => setTimeout(resumePlayback));
 
 function onMedia(kind) {
   call?.setTrack(kind, media.tracks[kind]);
@@ -448,6 +457,7 @@ addEventListener('pageshow', (e) => e.persisted && location.reload());
 addEventListener('online', () => room?.poke());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !room) return;
+  resumePlayback();
   room.poke();
   session.sync();
   keepAwake();

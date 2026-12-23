@@ -2,6 +2,9 @@ name: 测试
 on:
   push:
   workflow_dispatch:
+concurrency: # 有新提交时，旧的测试不必再跑
+  group: ${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

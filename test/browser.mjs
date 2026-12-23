@@ -15,11 +15,12 @@ export const browser = await chromium.launch({
 
 export const errors = [];
 /** 一个玩家 = 一个独立的浏览器环境。 */
-export async function player(broker, name, { config, ...options } = {}) {
+export async function player(broker, name, { config, onSocket, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   await context.addInitScript((c) => (globalThis.__CHESS_CONFIG__ = c), { relays: [{ url: broker?.url }], iceServers: [], ...config });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
+  if (onSocket) page.on('websocket', onSocket);
   page.on('pageerror', (e) => errors.push(`${name}: ${e.stack}`));
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|ERR_/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
   return page;

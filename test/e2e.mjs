@@ -82,7 +82,7 @@ const scenarios = {
 
     const host = Object.values(networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal).address;
     const turn = new Turn({ listeningPort: 34780, listeningIps: [host], relayIps: [host], authMech: 'long-term', credentials: { me: 'secret' } });
-    turn.start();
+    turn.start(); // 不主动停止：媒体还在传时停掉，这个库会抛错；进程退出时自然结束
     await a.click('#open-turn');
     await a.selectOption('#turn-kind', 'turn');
     await a.click('#turn-save');
@@ -94,7 +94,6 @@ const scenarios = {
     await a.click('#turn-save');
     await Promise.all([seesVideo(a), seesVideo(b)]);
     await line(a, b, 'e2e4');
-    turn.stop();
   },
 
   async '拖动、升变、吃过路兵、易位、手机界面'(broker) {

@@ -41,7 +41,7 @@ jobs:
   site:
     name: 线上网页 ${{ matrix.name }}
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       BROWSER_CHANNEL: chrome
@@ -50,8 +50,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Safari, args: '' }
-          - { name: iPhone 模拟器, args: ios }
+          - { name: Safari, os: macos-15, args: "" }
+          - { name: iPhone 模拟器, os: macos-15, args: ios }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

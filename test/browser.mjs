@@ -24,6 +24,7 @@ export const errors = [];
 export async function player(broker, who, { config, onSocket, init, ...options } = {}) {
   if (name === 'firefox') delete options.isMobile; // Firefox 不支持模拟手机
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+  if (broker) (broker.contexts ??= []).push(context);
   await context.addInitScript((c) => (globalThis.__CHESS_CONFIG__ = c), { relays: [{ url: broker?.url }], iceServers: [], ...config });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();

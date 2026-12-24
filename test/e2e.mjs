@@ -404,5 +404,13 @@ const scenarios = {
 
 const only = process.argv[2];
 const jobs = Object.entries(scenarios).filter(([name]) => !only || name.includes(only));
-const ok = await runAll(jobs.map(([name, run]) => [name, async () => run(await startBroker())]), process.env.BROWSER === 'firefox' ? 2 : 4);
+// 每个场景结束就关掉它的网页，否则视频一直在跑，越往后机器越慢
+const ok = await runAll(jobs.map(([name, run]) => [name, async () => {
+  const broker = await startBroker();
+  try {
+    return await run(broker);
+  } finally {
+    await Promise.all((broker.contexts ?? []).map((c) => c.close().catch(() => {})));
+  }
+}]), process.env.BROWSER === 'firefox' ? 2 : 4);
 process.exit(ok ? 0 : 1);

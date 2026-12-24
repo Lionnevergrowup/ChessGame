@@ -55,8 +55,14 @@ export class Sound {
   /** soft：正在通话，再轻一些。 */
   play(name, soft = false) {
     const context = name && this.wake();
-    // 还没恢复好就不响，免得攒着一起响
-    if (!context || context.state !== 'running') return false;
+    if (!context) return;
+    if (context.state === 'running') return this.#sound(context, name, soft);
+    // 有的浏览器刚开始时要等一小会儿才能出声；等太久就算了，免得攒着一起响
+    const asked = Date.now();
+    context.resume().then(() => Date.now() - asked < 500 && this.#sound(context, name, soft)).catch(() => {});
+  }
+
+  #sound(context, name, soft) {
     const start = context.currentTime + 0.01;
     for (const [at, kind, pitch, length, level] of SCORES[name]) {
       const t = start + at;
@@ -72,6 +78,5 @@ export class Sound {
       wave.start(t);
       wave.stop(t + length + 0.02);
     }
-    return true;
   }
 }

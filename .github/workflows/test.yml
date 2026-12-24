@@ -24,7 +24,11 @@ jobs:
           - name: 浏览器对弈
             run: npm run test:e2e
           - name: 浏览器对弈 (Firefox)
-            run: npx playwright install --with-deps firefox && BROWSER=firefox npm run test:e2e
+            # 机器没有声卡，Firefox 就不处理声音，所以装一个虚拟的
+            run: >-
+              npx playwright install --with-deps firefox &&
+              sudo apt-get install -y pulseaudio && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink &&
+              BROWSER=firefox npm run test:e2e
           - name: 真实公网服务器
             run: npm run test:live
     name: ${{ matrix.name }}

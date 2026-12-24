@@ -404,5 +404,5 @@ const scenarios = {
 
 const only = process.argv[2];
 const jobs = Object.entries(scenarios).filter(([name]) => !only || name.includes(only));
-const ok = await runAll(jobs.map(([name, run]) => [name, async () => run(await startBroker())]), 4);
+const ok = await runAll(jobs.map(([name, run]) => [name, async () => run(await startBroker())]), process.env.BROWSER === 'firefox' ? 2 : 4);
 process.exit(ok ? 0 : 1);

@@ -42,21 +42,15 @@ jobs:
       - run: npm i --no-save playwright
       - run: ${{ matrix.run }}
 
+  # 苹果机器常常不够用，所以三项共用一台，依次跑；一项失败不影响其他项
   site:
-    name: 线上网页 ${{ matrix.name }}
+    name: 线上网页（iPad、iPhone、Safari）
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    runs-on: macos-15
+    timeout-minutes: 45
     env:
       BROWSER_CHANNEL: chrome
       SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Safari, os: macos-15, args: "" }
-          - { name: iPhone 模拟器, os: macos-15, args: iphone, device: iPhone }
-          - { name: iPad 模拟器, os: macos-15, args: ipad, device: iPad }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,17 +58,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm i --no-save playwright
-      - name: 启动模拟器
-        if: matrix.device
-        timeout-minutes: 10
-        run: |
-          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("${{ matrix.device }}"))][-1].udid')
-          echo "IOS_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b | tail -3
-          open -a Simulator --args -CurrentDeviceUDID "$UDID"
-          for i in 1 2 3 4 5; do xcrun simctl openurl "$UDID" "https://example.com" && break; sleep 10; done
-          xcrun simctl list devices booted
       - name: 等待这一版发布上线
         run: |
           for i in $(seq 40); do
@@ -82,10 +65,22 @@ jobs:
             sleep 10
           done
           echo "网页没有更新到这一版"; exit 1
-      - run: sudo safaridriver --enable
-      - run: node test/safari.mjs ${{ matrix.args }}
+      - id: ready
+        run: sudo safaridriver --enable
+      - name: iPad 模拟器
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash test/simulator.sh iPad
+      - name: iPhone 模拟器
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash test/simulator.sh iPhone
+      - name: Safari
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node test/safari.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shots-${{ strategy.job-index }}
+          name: shots
           path: test/shots

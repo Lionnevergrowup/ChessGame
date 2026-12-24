@@ -3,6 +3,15 @@
 const STALL_MS = 5_000;
 const MAX_BITRATE = 600_000; // 跨国线路带宽有限
 
+/** 声音优先用带冗余的编码（RED）：每个包都捎上前一个包的内容，跨国线路丢包时人声不容易断。 */
+function protectAudio(transceiver) {
+  try {
+    const { codecs } = RTCRtpReceiver.getCapabilities('audio');
+    const isRed = (c) => /\/red$/i.test(c.mimeType);
+    if (codecs.some(isRed)) transceiver.setCodecPreferences([...codecs.filter(isRed), ...codecs.filter((c) => !isRed(c))]);
+  } catch {} // 不支持就用默认的
+}
+
 export class Call {
   constructor({ initiator, iceServers, iceTransportPolicy, connectMs, tracks, send, onChannel, onStatus, onTracks }) {
     Object.assign(this, { initiator, iceServers, iceTransportPolicy, connectMs, tracks, send, onChannel, onStatus, onTracks });
@@ -46,6 +55,7 @@ export class Call {
         await pc.setRemoteDescription(d);
         for (const t of pc.getTransceivers()) {
           t.direction = 'sendrecv';
+          if (t.receiver.track.kind === 'audio') protectAudio(t);
           await t.sender.replaceTrack(this.tracks[t.receiver.track.kind] ?? null);
         }
         await pc.setLocalDescription();
@@ -100,7 +110,7 @@ export class Call {
       this.since = Date.now();
       if (pc.connectionState === 'connected') {
         this.failures = 0;
-        this.#limitBitrate();
+        this.#tune();
         this.#set('connected');
       } else if (this.status === 'connected') this.#set('connecting');
       refresh();
@@ -113,7 +123,8 @@ export class Call {
     const n = (this.n = Math.max(this.n + 1, Date.now())); // 换了 Call 实例也保持递增
     const pc = this.#open();
     for (const kind of ['audio', 'video']) {
-      pc.addTransceiver(this.tracks[kind] ?? kind, { direction: 'sendrecv' });
+      const t = pc.addTransceiver(this.tracks[kind] ?? kind, { direction: 'sendrecv' });
+      if (kind === 'audio') protectAudio(t);
     }
     try {
       await pc.setLocalDescription();
@@ -144,12 +155,17 @@ export class Call {
     if (this.initiator) this.#dial();
   }
 
-  async #limitBitrate() {
-    const sender = this.#sender('video');
-    const p = sender?.getParameters();
-    if (!p?.encodings?.length) return;
-    p.encodings[0].maxBitrate = MAX_BITRATE;
-    await sender.setParameters(p).catch(() => {});
+  /** 网速不够时先保声音，再顾画面。 */
+  #tune() {
+    const set = (kind, values) => {
+      const sender = this.#sender(kind);
+      const p = sender?.getParameters();
+      if (!p?.encodings?.length) return;
+      Object.assign(p.encodings[0], values);
+      sender.setParameters(p).catch(() => {});
+    };
+    set('audio', { priority: 'high', networkPriority: 'high' });
+    set('video', { maxBitrate: MAX_BITRATE });
   }
 
   #set(status) {

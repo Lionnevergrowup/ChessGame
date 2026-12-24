@@ -44,7 +44,7 @@
     <div class="controls">
       <button type="button" id="mic" aria-pressed="false">开麦克风</button>
       <button type="button" id="cam" aria-pressed="false">开摄像头</button>
-      <button type="button" id="open-turn">视频连不上？</button>
+      <button type="button" id="open-turn">视频帮助</button>
     </div>
   </section>
 
@@ -60,7 +60,7 @@
     <p class="explain" id="explain" hidden></p>
     <p class="notice" id="notice" role="alert" hidden></p>
     <ol class="moves" id="moves" aria-label="棋谱" tabindex="0"></ol>
-    <p class="guide"><a href="rules.html" data-rules>规则和特殊走法</a><button type="button" class="link" id="names"></button></p>
+    <p class="guide"><a href="rules.html" data-rules>规则和特殊走法</a><button type="button" class="link" id="names"></button><button type="button" class="link" id="sound"></button></p>
   </section>
 </main>
 
@@ -71,6 +71,10 @@
 
 <dialog id="turn">
   <form method="dialog">
+    <section id="center-stage" hidden>
+      <h2>让镜头跟着人走</h2>
+      <p>iPad 的“人物居中”会自动把人留在画面中间。视频打开后，从屏幕<strong>右上角往下滑</strong>，点最上面写着 <strong>Safari</strong> 的按钮（iPadOS 17 及更早叫<strong>视频效果</strong>），再点<strong>人物居中</strong>。iPad 第 9 代、mini 第 6 代、Air 第 5 代、Pro 11 寸第 3 代和 12.9 寸第 5 代，以及更新的型号才有。</p>
+    </section>
     <h2>视频连不上？</h2>
     <p>视频是两台设备直接相连的。有些网络（常见于手机流量、公司网络）不允许直连，需要一个中继服务器转发。<strong>棋局不受影响，可以照常下。</strong></p>
     <p>先试试：两边都换成家里的 Wi-Fi，然后刷新页面。还不行的话，由其中一人注册一个免费中继填在下面，另一人不用做任何事。</p>

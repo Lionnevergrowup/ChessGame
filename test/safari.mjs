@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { browser, move, piece, seesVideo, watchFrames } from './browser.mjs';
+import { browser, hearSound, hearsAudio, move, piece, seesVideo, watchFrames } from './browser.mjs';
 
 const site = process.env.SITE_URL;
 const device = { iphone: 'iPhone', ipad: 'iPad' }[process.argv[2]];
@@ -119,6 +119,8 @@ try {
   await enter();
   await says('presence', '在线');
   console.log('✔ Safari 加入房间');
+  // 数一数下棋的提示音响了几次
+  await run(`globalThis.__beeps = 0; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { __beeps++; return start.apply(this, a); }`);
 
   await page.locator('#status', { hasText: '轮到你走' }).waitFor();
   await move(page, 'e2e4');
@@ -141,7 +143,13 @@ try {
   console.log('✔ Chrome 看到 Safari 的画面');
   const heard = await run(`const a = document.getElementById('remote-audio'); return [a.paused, a.srcObject.getAudioTracks().length, document.getElementById('unmute').hidden]`);
   assert.deepEqual(heard, [false, 1, true], '对方的声音没有自动播放');
-  console.log('✔ 声音自动播放');
+  await hearsAudio(page);
+  await retry(() => run(`return (${hearSound})()`), 'Safari 收到 Chrome 的声音');
+  console.log('✔ 双方都听得到对方');
+  const beeps = await run('return __beeps');
+  // 模拟器里只能用脚本代替手指时，浏览器可能不让出声，那就只记录
+  assert.ok(beeps > 0 || way > 0, '下棋没有声音');
+  console.log(`✔ 声音自动播放；下棋的提示音响了 ${beeps} 次，通话声音没有中断`);
 
   await click('#cam');
   await page.locator('#remote-text', { hasText: '对方没开摄像头' }).waitFor();

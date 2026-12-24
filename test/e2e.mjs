@@ -133,6 +133,44 @@ const scenarios = {
     assert.ok(await b.locator('[data-square="g1"] .name').isVisible()); // 只影响自己这边
   },
 
+  async '下棋有声音，不影响通话；可以关掉并记住'(broker) {
+    // 数一数响了几次，并记下提示音有没有碰过通话的声音
+    const init = () => {
+      globalThis.__beeps = 0;
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...a) { globalThis.__beeps++; return start.apply(this, a); };
+    };
+    const [a, b] = await pair(broker, { init }, { init });
+    await Promise.all([hearsAudio(a), hearsAudio(b)]);
+    const beeps = (p) => p.evaluate(() => globalThis.__beeps);
+    const louder = (p, n) => p.waitForFunction((k) => globalThis.__beeps > k, n);
+    const call = (p) => p.evaluate(() => {
+      const el = document.getElementById('remote-audio');
+      return { paused: el.paused, muted: el.muted, volume: el.volume, track: el.srcObject.getAudioTracks().map((t) => [t.id, t.readyState, t.muted]) };
+    });
+    for (const p of [a, b]) await p.waitForFunction(() => !document.getElementById('remote-audio').srcObject.getAudioTracks()[0].muted);
+    const before = await Promise.all([call(a), call(b)]);
+    let n = [await beeps(a), await beeps(b)];
+    await line(a, b, 'e2e4 d7d5 e4d5');
+    await Promise.all([louder(a, n[0] + 2), louder(b, n[1] + 2)]); // 双方都听得到，吃子是两声
+    assert.deepEqual(await Promise.all([call(a), call(b)]), before);
+    await Promise.all([hearsAudio(a), hearsAudio(b)]);
+
+    await b.click('#sound');
+    n = [await beeps(a), await beeps(b)];
+    await line(b, a, 'd8d5');
+    await louder(a, n[0]);
+    assert.equal(await beeps(b), n[1]); // 只关自己这边
+    await b.reload();
+    await b.click('#enter');
+    await piece(b, 'd5', 'bq');
+    assert.equal(await b.locator('#sound').textContent(), '打开下棋声音');
+    await line(a, b, 'b1c3');
+    assert.equal(await beeps(b), 0);
+    await b.click('#sound');
+    await louder(b, 0);
+  },
+
   async '中继全断后靠直连继续下'(broker) {
     const [a, b] = await pair(broker);
     await Promise.all([seesVideo(a), seesVideo(b)]);

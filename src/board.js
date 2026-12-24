@@ -5,7 +5,7 @@ const side = (c) => (c === 'w' ? '白' : '黑');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // 名字画在棋子里面，拖动和滑动时会跟着走。只有棋盘带 names 这个类时才显示。
-const pieceSvg = (id) => `<svg class="piece ${id[0]}" viewBox="0 0 40 40" aria-hidden="true"><use href="#p-${id}"/><g class="name"><circle cx="31" cy="9" r="8"/><text x="31" y="13.1">${NAMES[id[1]]}</text></g></svg>`;
+const pieceSvg = (id) => `<svg class="piece ${id[0]}" viewBox="0 0 40 40" aria-hidden="true"><use href="#p-${id}"/><g class="name"><circle cx="30.7" cy="9.3" r="8.7"/><text x="30.7" y="13.8">${NAMES[id[1]]}</text></g></svg>`;
 
 export class Board {
   constructor(root, onMove, onSelect = () => {}) {

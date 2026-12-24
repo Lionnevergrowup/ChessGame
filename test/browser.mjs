@@ -64,16 +64,17 @@ export const watchFrames = () => {
   return seen.size > 3 && !(globalThis.__frames = null);
 };
 export const seesVideo = (page) => page.waitForFunction(watchFrames, null, { polling: 100 });
-export const hearsAudio = (page) =>
-  page.waitForFunction(async () => {
-    const stream = document.getElementById('remote-audio').srcObject;
-    if (!stream?.getAudioTracks().length) return false;
-    const ctx = (globalThis.__ctx ??= new AudioContext());
-    const node = (globalThis.__an ??= (() => { const n = ctx.createAnalyser(); ctx.createMediaStreamSource(stream).connect(n); return n; })());
-    const data = new Float32Array(node.fftSize);
-    node.getFloatTimeDomainData(data);
-    return data.some((x) => Math.abs(x) > 0.01);
-  }, null, { polling: 50 });
+/** 真的收到了对方的声音。不能写成 async：waitForFunction 会把 Promise 本身当成“已满足”。 */
+export const hearSound = () => {
+  const stream = document.getElementById('remote-audio').srcObject;
+  if (!stream?.getAudioTracks().length) return false;
+  const ctx = (globalThis.__ctx ??= new AudioContext());
+  const node = (globalThis.__an ??= (() => { const n = ctx.createAnalyser(); ctx.createMediaStreamSource(stream).connect(n); return n; })());
+  const data = new Float32Array(node.fftSize);
+  node.getFloatTimeDomainData(data);
+  return data.some((x) => Math.abs(x) > 0.01);
+};
+export const hearsAudio = (page) => page.waitForFunction(hearSound, null, { polling: 50 });
 export async function pair(broker, optA, optB) {
   const a = await player(broker, 'A', optA);
   const b = await player(broker, 'B', optB);

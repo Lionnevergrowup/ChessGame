@@ -1,6 +1,6 @@
 // 棋盘：点选或拖动走子，标出可走的格子，兵升变时弹出选择。
 const FILES = 'abcdefgh';
-const NAMES = { p: '兵', n: '马', b: '象', r: '车', q: '后', k: '王' };
+export const NAMES = { p: '兵', n: '马', b: '象', r: '车', q: '后', k: '王' };
 const side = (c) => (c === 'w' ? '白' : '黑');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

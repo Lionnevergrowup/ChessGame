@@ -1,10 +1,10 @@
 import { config } from './config.js';
-import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, offerDraw, other, play, playAgain, resign } from './game.js';
+import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, offerDraw, other, play, playAgain, resign, whyStuck } from './game.js';
 import { Session } from './session.js';
 import { Room, deriveKeys, findCode, newCode } from './room.js';
 import { Call } from './call.js';
 import { Media } from './media.js';
-import { Board } from './board.js';
+import { Board, NAMES } from './board.js';
 import { Sound, cue } from './sound.js';
 import { cleanIce, loadTurn, resolveTurn, saveTurn } from './turn.js';
 
@@ -177,9 +177,9 @@ for (const id of ['remote-video', 'self-video', 'remote-audio']) $(id).addEventL
 
 function onMedia(kind) {
   call?.setTrack(kind, media.tracks[kind]);
-  if (kind === 'audio' && media.tracks.audio?.enabled) sound.renew();
+  if (kind === 'audio' && media.tracks.audio?.enabled && !media.tracks.audio.muted) sound.renew();
   if (kind === 'video') $('self-video').srcObject = media.tracks.video && new MediaStream([media.tracks.video]);
-  session?.setMedia(media.status);
+  session?.setMedia({ ...media.status, away: media.away });
   update();
 }
 
@@ -250,6 +250,24 @@ const HOW = {
   n: '马：走“日”字，可以跳过别的棋子。',
   p: '兵：往前走一格，第一次可以走两格；吃子要斜着往前吃。',
 };
+
+/** 点了动不了的棋子，说明原因，免得以为是网页坏了。 */
+const STUCK = {
+  king: () => '王现在走不了：旁边的格子要么被自己的棋子占着，要么去了会被吃。',
+  check: (name) => `现在被将军，要先救王。这个${name}帮不上忙，换一个棋子试试。`,
+  pinned: (name) => `这个${name}现在不能动：它一走开，自己的王就会被吃掉。`,
+  blocked: (name) => `这个${name}被别的棋子挡住了，现在走不了。`,
+};
+
+function hint(chess, square) {
+  const { type } = chess.get(square);
+  const stuck = whyStuck(chess, square);
+  return [stuck ? STUCK[stuck](NAMES[type]) : HOW[type], stuck === 'check' ? 'check' : 'pieces'];
+}
+
+/** 棋谱里的棋子用中文：Nf3 → 马f3。 */
+const LETTERS = { K: '王', Q: '后', R: '车', B: '象', N: '马' };
+const inChinese = (san) => san.replace('O-O-O', '长易位').replace('O-O', '短易位').replace(/[KQRBN]/g, (c) => LETTERS[c]);
 
 function button(text, onClick, className = '') {
   const b = document.createElement('button');
@@ -345,8 +363,7 @@ function update() {
     $('actions').dataset.sig = sig;
     $('actions').replaceChildren(...actions);
   }
-  const picked = names && mine && board.selected && d.chess.get(board.selected);
-  const note = picked ? [HOW[picked.type], 'pieces'] : explain(d);
+  const note = names && mine && board.selected ? hint(d.chess, board.selected) : explain(d);
   const noteKey = note?.join() ?? '';
   if ($('explain').dataset.key !== noteKey) {
     $('explain').dataset.key = noteKey;
@@ -367,7 +384,7 @@ function update() {
     $('moves').replaceChildren(
       ...d.sans.map((san, i) => {
         const li = document.createElement('li');
-        li.textContent = san;
+        li.textContent = inChinese(san);
         if (i % 2 === 0) li.dataset.n = `${i / 2 + 1}.`;
         return li;
       }),
@@ -377,13 +394,14 @@ function update() {
 
   // 视频
   const connected = call?.status === 'connected';
-  const seeing = connected && peer?.media.cam;
+  const seeing = connected && peer?.media.cam && !peer.media.away;
   let text = '';
   if (full) text = '房间已满。如果是你自己换了设备，先在原来的设备上点“退出”。';
   else if (!peer) text = shareable ? '把链接发给对方，等对方加入' : `把房间码发给对方：${code}`;
   else if (!online) text = '对方离线了，回来后会自动接上';
   else if (call?.status === 'failed') text = '视频暂时连不上，还在重试。棋可以照常下。点“视频帮助”看办法。';
   else if (!connected) text = '正在连接视频…';
+  else if (peer.media.away) text = '对方暂时切走了，回来后画面会恢复';
   else if (!peer.media.cam) text = peer.media.mic ? '对方没开摄像头，可以语音' : '对方没开摄像头和麦克风';
   $('remote-text').textContent = text;
   $('remote-cover').classList.toggle('clear', !!seeing);
@@ -493,6 +511,7 @@ $('open-turn').onclick = () => {
   show($('turn-notice'), '');
   showKind();
   $('turn').showModal();
+  $('turn').scrollTop = 0; // 自动聚焦会把开头滚走
 };
 $('turn-save').onclick = async () => {
   const value = (id) => $(id).value.trim();
@@ -533,13 +552,13 @@ document.addEventListener('visibilitychange', () => {
 
 function showSound() {
   sound.on = store.get('chess:sound') ?? true;
-  $('sound').textContent = sound.on ? '关闭下棋声音' : '打开下棋声音';
+  $('sound').textContent = sound.on ? '关闭音效' : '打开音效';
 }
 
 function showNames() {
   names = store.get('chess:names') ?? true;
   $('board').classList.toggle('names', names);
-  $('names').textContent = names ? '隐藏棋子名称' : '显示棋子名称';
+  $('names').textContent = names ? '隐藏棋子名' : '显示棋子名';
 }
 
 // ---- 首页 ----
@@ -555,7 +574,17 @@ if (!shareable) {
 }
 // iPad 的浏览器会自称是 Mac，要靠触摸屏分辨
 $('center-stage').hidden = !(/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
-if (code) {
+// 旁边的内容变多变少时，棋谱仍停在最后一步
+new ResizeObserver(() => ($('moves').scrollTop = $('moves').scrollHeight)).observe($('moves'));
+for (const id of ['remote-video', 'self-video']) {
+  // 竖着拿的 iPad、手机送来竖画面，放进横框里要切掉一部分：多留上面，别切掉头
+  $(id).onresize = $(id).onloadedmetadata = () => $(id).classList.toggle('tall', $(id).videoHeight > $(id).videoWidth);
+}
+if (code && code === store.get(LAST_ROOM)) {
+  $('lobby-text').textContent = '你的棋局还留着，点下面的按钮接着下。';
+  $('enter').textContent = '继续下棋';
+  $('join').hidden = true;
+} else if (code) {
   $('lobby-text').textContent = '对方邀请你下一盘棋。点“加入对局”，浏览器询问时请允许使用摄像头和麦克风。';
   $('enter').textContent = '加入对局';
   $('join').hidden = true;

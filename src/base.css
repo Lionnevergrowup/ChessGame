@@ -20,6 +20,7 @@ body {
   color: var(--text);
   font: 18px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   min-height: 100dvh;
+  overscroll-behavior: none; /* 拖棋子时不要触发下拉刷新 */
 }
 
 /* ---- 按钮与输入 ---- */

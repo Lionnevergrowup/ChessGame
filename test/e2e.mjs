@@ -164,7 +164,7 @@ const scenarios = {
     await b.reload();
     await b.click('#enter');
     await piece(b, 'd5', 'bq');
-    assert.equal(await b.locator('#sound').textContent(), '打开下棋声音');
+    assert.equal(await b.locator('#sound').textContent(), '打开音效');
     await line(a, b, 'b1c3');
     assert.equal(await beeps(b), 0);
     await b.click('#sound');
@@ -194,6 +194,45 @@ const scenarios = {
     await piece(a, 'e5', 'bp');
     await line(a, b, 'g1f3 b8c6');
     await Promise.all([seesVideo(a), seesVideo(b)]);
+  },
+
+  async '竖着拿时不切头；切到别的应用时对方看到说明；动不了的棋子有解释'(broker) {
+    // A 的摄像头送出竖画面，并且可以模拟被系统暂停
+    const init = `if (navigator.mediaDevices) {
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        const stream = await real(c);
+        if (!c.video) return stream;
+        const canvas = Object.assign(document.createElement('canvas'), { width: 240, height: 320 });
+        const g = canvas.getContext('2d');
+        let k = 0;
+        setInterval(() => { g.fillStyle = 'hsl(' + (k += 9) + ' 60% 50%)'; g.fillRect(0, 0, 240, 320); }, 50);
+        const track = canvas.captureStream(20).getVideoTracks()[0];
+        let muted = false;
+        Object.defineProperty(track, 'muted', { get: () => muted });
+        globalThis.__pause = (v) => { muted = v; track.dispatchEvent(new Event(v ? 'mute' : 'unmute')); };
+        return new MediaStream([...stream.getAudioTracks(), track]);
+      };
+    }`;
+    const [a, b] = await pair(broker, { init });
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+    await b.locator('#remote-video.tall').waitFor();
+    assert.ok(!(await a.locator('#remote-video').getAttribute('class'))?.includes('tall'));
+
+    await a.evaluate(() => __pause(true));
+    await b.locator('#remote-text', { hasText: '对方暂时切走了' }).waitFor();
+    await a.evaluate(() => __pause(false));
+    await seesVideo(b);
+
+    await sq(a, 'c1').click();
+    await a.locator('#explain', { hasText: '这个象被别的棋子挡住了' }).waitFor();
+    await line(a, b, 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 c8g4');
+    await sq(a, 'c3').click();
+    await a.locator('#explain', { hasText: '这个马现在不能动' }).waitFor();
+    assert.equal(await a.locator('#moves li').nth(4).textContent(), '马c3');
+
+    await a.reload();
+    await a.locator('#enter', { hasText: '继续下棋' }).waitFor(); // 不再说“对方邀请你”
   },
 
   async '中继全断后靠直连继续下'(broker) {

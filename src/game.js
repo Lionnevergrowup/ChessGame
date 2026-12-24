@@ -53,6 +53,20 @@ function replayFresh(moves) {
   return { chess, sans, last, repeats };
 }
 
+/**
+ * 轮到走棋的一方点了一个动不了的棋子：原因是什么。能动则返回 null。
+ * king：王没有安全的格子；check：被将军，这个棋子救不了；pinned：一动王就会被吃；blocked：被挡住。
+ */
+export function whyStuck(chess, square) {
+  if (chess.moves({ square }).length) return null;
+  const piece = chess.get(square);
+  if (piece.type === 'k') return 'king';
+  if (chess.isCheck()) return 'check';
+  const free = new Chess(chess.fen());
+  free.remove(free.findPiece({ type: 'k', color: piece.color })[0]); // 没有王，就不受“不能送王”的限制
+  return free.moves({ square }).length ? 'pinned' : 'blocked';
+}
+
 /** 由状态推导界面和规则判断需要的一切。 */
 export function derive(state) {
   const { chess, sans, last, repeats } = replay(state.moves);

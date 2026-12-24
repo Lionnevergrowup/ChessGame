@@ -15,6 +15,11 @@ export class Media {
     return { cam: !!this.tracks.video, mic: !!this.tracks.audio?.enabled };
   }
 
+  /** 设备还开着，但被系统暂停了：切到别的应用、来电话等。这时送出去的是黑屏。 */
+  get away() {
+    return !!this.tracks.video?.muted;
+  }
+
   /** 打开指定设备；一起打不开时逐个尝试。返回打不开的设备的错误。 */
   async open(kinds) {
     const want = kinds.filter((k) => !this.tracks[k] && !this.opening.has(k));
@@ -51,6 +56,7 @@ export class Media {
       this.tracks[track.kind] = null;
       this.onChange(track.kind);
     };
+    track.onmute = track.onunmute = () => this.tracks[track.kind] === track && this.onChange(track.kind);
     this.onChange(track.kind);
   }
 

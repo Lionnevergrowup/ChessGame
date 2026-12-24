@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, merge, offerDraw, parseState, play, playAgain, resign } from '../src/game.js';
+import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, merge, offerDraw, parseState, play, playAgain, resign, whyStuck } from '../src/game.js';
 
 /** 按 UCI 走一串棋，每一步都必须合法。 */
 function run(line, state = freshState()) {
@@ -253,4 +253,21 @@ test('拒绝网络上收到的非法状态', () => {
   for (const bad of [null, 1, {}, { ...s, g: 0 }, { ...s, rev: -1 }, { ...s, rev: 1.5 }, { ...s, back: { w: { ply: 'x' } } }, { ...s, moves: ['e2e5'] }, { ...s, moves: ['x'] }, { ...s, moves: 'e2e4' }, { ...s, end: { type: 'win' } }]) {
     assert.equal(parseState(bad), null);
   }
+});
+
+test('点了动不了的棋子：说得出原因', () => {
+  const why = (fen, square) => whyStuck(new Chess(fen), square);
+  const start = new Chess().fen();
+  assert.equal(why(start, 'e2'), null);
+  assert.equal(why(start, 'g1'), null);
+  assert.equal(why(start, 'c1'), 'blocked');
+  assert.equal(why(start, 'e1'), 'king');
+  // 黑后在 a5 斜着盯住 e1 的王，c3 的马不能走开
+  assert.equal(why('rn2kb1r/ppp2ppp/4pn2/q7/3P2b1/2N2N2/PPP1BPPP/R1BQK2R w KQkq - 0 7', 'c3'), 'pinned');
+  // 被将军：c1 的象能挡，a1 的车帮不上忙
+  const check = 'rnb1kbnr/pppp1ppp/8/4p3/4P3/3P4/PPP2qPP/RNBQKBNR w KQkq - 0 4';
+  assert.equal(why(check, 'a1'), 'check');
+  assert.equal(why(check, 'e1'), null);
+  // 被牵制的子若能沿着线走就不算动不了
+  assert.equal(why('4k3/8/8/8/4r3/8/4R3/4K3 w - - 0 1', 'e2'), null);
 });

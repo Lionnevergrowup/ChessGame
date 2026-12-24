@@ -169,7 +169,7 @@ export class Session {
       left: false,
       announced: true,
       mutual: mutual || (!isNew && this.peer.mutual),
-      media: { cam: !!m.media?.cam, mic: !!m.media?.mic },
+      media: { cam: !!m.media?.cam, mic: !!m.media?.mic, away: !!m.media?.away },
       ice: Array.isArray(m.ice) ? m.ice : [],
     };
     const seatBefore = this.seat;

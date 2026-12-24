@@ -33,7 +33,7 @@ const retry = async (fn, what, ms = 60_000) => {
     await sleep(300);
   }
 };
-await retry(() => call('GET', '/status'), 'safaridriver', 15_000);
+await retry(() => call('GET', '/status'), 'safaridriver', 120_000); // 刚开完模拟器时机器很忙
 const capabilities = {
   browserName: 'Safari',
   'webkit:WebRTC': { DisableInsecureMediaCapture: true },

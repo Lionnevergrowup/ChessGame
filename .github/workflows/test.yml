@@ -69,7 +69,7 @@ jobs:
         run: sudo safaridriver --enable
       - name: iPad 模拟器
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: bash test/simulator.sh iPad
       - name: iPhone 模拟器
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

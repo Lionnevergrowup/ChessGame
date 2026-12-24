@@ -8,13 +8,84 @@ concurrency: # 有新提交时，旧的测试不必再跑
 permissions:
   contents: read
 jobs:
-  ff:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
+    env:
+      BROWSER_CHANNEL: chrome
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 规则与同步
+            run: npm test
+          - name: 网页是最新构建
+            run: npm run build && git diff --exit-code docs
+          - name: 浏览器对弈
+            run: npm run test:e2e
+          - name: 浏览器对弈 (Firefox)
+            # 机器没有声卡，Firefox 就不处理声音，所以装一个虚拟的
+            run: >-
+              npx playwright install --with-deps firefox &&
+              sudo apt-get install -y pulseaudio && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink &&
+              BROWSER=firefox npm run test:e2e
+          - name: 真实公网服务器
+            run: npm run test:live
+    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm i --no-save playwright
+      - run: ${{ matrix.run }}
+
+  site:
+    name: 线上网页 ${{ matrix.name }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      BROWSER_CHANNEL: chrome
+      SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Safari, os: macos-15, args: "" }
+          - { name: iPhone 模拟器, os: macos-15, args: iphone, device: iPhone }
+          - { name: iPad 模拟器, os: macos-15, args: ipad, device: iPad }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci && npm i --no-save playwright
-      - run: npx playwright install --with-deps firefox
-      - run: sudo apt-get install -y pulseaudio && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink && BROWSER=firefox npm run test:e2e
+      - name: 启动模拟器
+        if: matrix.device
+        timeout-minutes: 10
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("${{ matrix.device }}"))][-1].udid')
+          echo "IOS_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b | tail -3
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          for i in 1 2 3 4 5; do xcrun simctl openurl "$UDID" "https://example.com" && break; sleep 10; done
+          xcrun simctl list devices booted
+      - name: 等待这一版发布上线
+        run: |
+          for i in $(seq 40); do
+            curl -sf "$SITE_URL?$RANDOM" | cmp -s - docs/index.html && exit 0
+            sleep 10
+          done
+          echo "网页没有更新到这一版"; exit 1
+      - run: sudo safaridriver --enable
+      - run: node test/safari.mjs ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ strategy.job-index }}
+          path: test/shots

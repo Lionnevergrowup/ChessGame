@@ -8,12 +8,12 @@ const CODE_LENGTH = 20; // 100 位随机数，猜不到
 export const newCode = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(CODE_LENGTH)), (b) => ALPHABET[b & 31]).join('');
 
-/** 从链接或者一段粘贴的文字里找出房间码。 */
+/** 从链接或者一段粘贴的文字里找出房间码，优先看 # 后面的。 */
 export function findCode(text) {
-  const re = new RegExp(`(?<![a-z0-9])[${ALPHABET}]{${CODE_LENGTH}}(?![a-z0-9])`);
+  // 不用正则的后行断言：iOS 16.4 以前的 Safari 不支持，会让整个网页失效
+  const find = (s) => s.split(/[^a-z0-9]+/).find((word) => word.length === CODE_LENGTH && [...word].every((c) => ALPHABET.includes(c)));
   const s = String(text).toLowerCase();
-  const hash = s.indexOf('#');
-  return (hash >= 0 && s.slice(hash).match(re)?.[0]) || s.match(re)?.[0] || null;
+  return find(s.slice(s.indexOf('#') + 1)) ?? find(s) ?? null;
 }
 
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');

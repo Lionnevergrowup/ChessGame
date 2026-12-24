@@ -1,6 +1,7 @@
 // 用独立实现的 MQTT 服务器 (aedes) 验证自己写的客户端。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startBroker } from './broker.mjs';
 import { createParser, packet } from '../src/mqtt.js';
 import { Room, deriveKeys, findCode, newCode, seal, unseal } from '../src/room.js';
@@ -30,7 +31,10 @@ test('房间码：能从链接和聊天文字中找出来', () => {
   assert.equal(findCode(`https://someone.github.io/ChessGame/#${code}`), code);
   assert.equal(findCode(`来下棋 https://x.dev/#${code} 快点`), code);
   assert.equal(findCode(`  ${code.toUpperCase()} `), code);
-  assert.equal(findCode('hello'), null);
+  assert.equal(findCode(`${code}#`), code);
+  for (const bad of ['', 'hello', `x${code}`, `${code}2`, code.slice(1), 'l'.repeat(20)]) assert.equal(findCode(bad), null);
+  // 旧版 Safari 遇到后行断言会整页失效
+  for (const f of ['index', 'rules']) assert.ok(!/\(\?<[=!]/.test(readFileSync(`docs/${f}.html`, 'utf8')));
 });
 
 test('加密：正确的房间码才能解开', async () => {

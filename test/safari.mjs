@@ -42,9 +42,29 @@ const { sessionId, capabilities: got } = await retry(() => call('POST', '/sessio
 console.log(got.browserName, got.browserVersion, got.platformName);
 const s = `/session/${sessionId}`;
 const run = (script) => call('POST', `${s}/execute/sync`, { script, args: [] });
-const click = async (css) => {
-  const e = await call('POST', `${s}/element`, { using: 'css selector', value: css });
-  await call('POST', `${s}/element/${Object.values(e)[0]}/click`, {});
+const element = async (css) => Object.values(await call('POST', `${s}/element`, { using: 'css selector', value: css }))[0];
+// iOS 模拟器的自动点击有时点不中，依次换几种方式；第一次成功后就一直用它
+const ways = [
+  async (css) => call('POST', `${s}/element/${await element(css)}/click`, {}),
+  async (css) =>
+    call('POST', `${s}/actions`, {
+      actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+        { type: 'pointerMove', duration: 0, x: 0, y: 0, origin: { 'element-6066-11e4-a52e-4f735466cecf': await element(css) } },
+        { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 },
+      ] }],
+    }),
+  async (css) => run(`document.querySelector(${JSON.stringify(css)}).click()`),
+];
+let way = 0;
+const click = (css) => ways[way](css);
+/** 点“加入对局”，确认真的进了房间。 */
+const enter = async () => {
+  for (; ; way++) {
+    await click('#enter').catch((e) => console.log('点击出错', e.message));
+    const ok = await retry(() => run(`return document.body.dataset.view === 'room'`), '进入房间', 6000).catch(() => false);
+    if (ok) return console.log(`点击方式 ${way + 1}`);
+    if (way === ways.length - 1) throw new Error('怎么点都进不了房间');
+  }
 };
 const text = (id) => run(`return document.getElementById('${id}').textContent`);
 const says = (id, part) => retry(async () => (await text(id)).includes(part), `Safari 的 ${id} 显示“${part}”`);
@@ -70,7 +90,7 @@ try {
   await call('POST', `${s}/url`, { url: page.url() });
   await retry(() => run('return document.readyState === "complete"'), 'Safari 打开网页');
   await shot(`${tag}-1-invited`);
-  await click('#enter');
+  await enter();
   await says('presence', '在线');
   console.log('✔ Safari 加入房间');
 
@@ -103,7 +123,7 @@ try {
   await seesVideo(page);
   console.log('✔ 开关摄像头');
 
-  await click('#explain a, .guide [data-rules]');
+  await click('.panel [data-rules]');
   await sleep(1500);
   await shot(`${tag}-2-rules`);
   await click('#rules-close');
@@ -114,7 +134,7 @@ try {
   // 刷新后回到同一局
   await call('POST', `${s}/refresh`, {});
   await retry(() => run('return document.readyState === "complete"'), '刷新');
-  await click('#enter');
+  await enter();
   await retry(() => run(`return document.querySelector('[data-square="g8"]').dataset.piece === 'bk'`), '刷新后恢复棋局');
   await move(page, 'd2d4');
   await safariMove(page, 'e5d4', 'bp');

@@ -93,6 +93,14 @@ a { color: var(--gold); text-underline-offset: 3px; }
 .square.hover { box-shadow: inset 0 0 0 4px var(--gold); }
 .square:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--gold); z-index: 1; }
 .piece { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.name { display: none; }
+.names .name { display: block; }
+.names use { transform: translate(-1.5px, 3.5px) scale(.94); }
+.name text { font-size: 11.5px; font-weight: 700; text-anchor: middle; }
+.w .name circle { fill: #fff; stroke: #16211f; stroke-width: 1; }
+.w .name text { fill: #16211f; }
+.b .name circle { fill: #16211f; stroke: #fff; stroke-width: 1; }
+.b .name text { fill: #fff; }
 .piece.dragging { z-index: 5; }
 .square:has(.dragging) { z-index: 5; cursor: grabbing; }
 .rank, .file { position: absolute; font-size: clamp(9px, calc(var(--size) / 55), 13px); font-weight: 600; line-height: 1; }

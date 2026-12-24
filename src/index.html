@@ -23,7 +23,7 @@
       <label for="code">收到了对方的链接或房间码？</label>
       <div class="row"><input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴到这里"><button>加入</button></div>
     </form>
-    <p class="guide">第一次下国际象棋？<a href="rules.html" data-rules>看入门介绍</a></p>
+    <p class="guide" data-rules>第一次下国际象棋？<a href="rules.html">看入门介绍</a></p>
     <p class="notice" id="lobby-notice" role="alert" hidden></p>
   </section>
 
@@ -56,11 +56,11 @@
 
   <section class="panel">
     <p class="status" id="status" role="status"></p>
-    <p class="explain" id="explain" hidden></p>
     <div class="actions" id="actions"></div>
+    <p class="explain" id="explain" hidden></p>
     <p class="notice" id="notice" role="alert" hidden></p>
     <ol class="moves" id="moves" aria-label="棋谱" tabindex="0"></ol>
-    <p class="guide"><a href="rules.html" data-rules>规则和特殊走法</a></p>
+    <p class="guide"><a href="rules.html" data-rules>规则和特殊走法</a><button type="button" class="link" id="names"></button></p>
   </section>
 </main>
 

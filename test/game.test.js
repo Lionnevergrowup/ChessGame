@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { answerDraw, claimDraw, colorOf, derive, freshState, merge, offerDraw, parseState, play, playAgain, resign } from '../src/game.js';
+import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, merge, offerDraw, parseState, play, playAgain, resign } from '../src/game.js';
 
 /** 按 UCI 走一串棋，每一步都必须合法。 */
 function run(line, state = freshState()) {
@@ -153,6 +153,48 @@ test('提和：对方走棋即失效，可拒绝，可接受，同一局面不�
   assert.equal(derive(run('e2e4', s)).offer, 'w');
 });
 
+test('悔棋：对方同意才退回；对方已经应了就两步一起收回', () => {
+  const base = run('e2e4 e7e5 g1f3');
+  assert.equal(answerBack(base, 'b', true), null); // 没人请求
+  const asked = askBack(base, 'w');
+  assert.deepEqual(asked.moves, base.moves); // 只是请求，棋盘不动
+  assert.deepEqual(derive(asked).back, { w: true, b: false });
+  assert.equal(answerBack(asked, 'w', true), null); // 不能替对方同意
+  const done = answerBack(asked, 'b', true);
+  assert.deepEqual([done.moves, done.rev, derive(done).turn], [['e2e4', 'e7e5'], 1, 'w']);
+  assert.deepEqual(answerBack(askBack(run('b8c6', base), 'w'), 'b', true).moves, ['e2e4', 'e7e5']); // 收回两步
+  assert.deepEqual(answerBack(askBack(base, 'b'), 'w', true).moves, ['e2e4']); // 轮到自己时也是收回两步
+  assert.deepEqual(answerBack(askBack(run('e2e4'), 'w'), 'b', true).moves, []);
+});
+
+test('悔棋：没走过棋、棋局结束后不能悔；拒绝或继续走棋后请求作废', () => {
+  assert.equal(askBack(freshState(), 'w'), null);
+  assert.equal(askBack(run('e2e4'), 'b'), null);
+  assert.equal(askBack(run('f2f3 e7e5 g2g4 d8h4'), 'w'), null);
+  assert.equal(askBack(resign(run('e2e4'), 'b'), 'w'), null);
+  const asked = askBack(run('e2e4 e7e5 g1f3'), 'w');
+  assert.equal(askBack(asked, 'w'), null);
+  const no = answerBack(asked, 'b', false);
+  assert.deepEqual([no.moves.length, derive(no).back.w, askBack(no, 'w')], [3, false, null]);
+  const moved = run('b8c6', asked);
+  assert.equal(derive(moved).back.w, false);
+  assert.equal(answerBack(moved, 'b', true), null);
+  assert.ok(askBack(moved, 'w')); // 局面变了，可以再请求
+});
+
+test('悔棋退回后，迟到的旧消息不会把收回的棋步带回来', () => {
+  const old = run('e2e4 e7e5 g1f3');
+  const done = answerBack(askBack(old, 'w'), 'b', true);
+  for (const late of [old, askBack(old, 'w'), run('b8c6 f1c4 g8f6', old), resign(old, 'w')]) {
+    assert.deepEqual(merge(done, late), done);
+    assert.deepEqual(merge(late, done), done);
+  }
+  assert.deepEqual(merge(run('d2d4', done), old).moves, ['e2e4', 'e7e5', 'd2d4']);
+  // 吃过的子、易位权利也要还原
+  const castled = run('e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1');
+  assert.ok(run('e1g1', answerBack(askBack(castled, 'w'), 'b', true)));
+});
+
 test('认输；再来一局需双方同意并换先', () => {
   let s = resign(run('e2e4'), 'w');
   assert.deepEqual(derive(s).over, { winner: 'b', reason: 'resign' });
@@ -177,6 +219,12 @@ test('merge 与顺序无关、可重复，同时操作也能一致', () => {
     resign(base, 'w'),
     playAgain(resign(base, 'w'), 'b'),
     playAgain(resign(base, 'w'), 'w'),
+    askBack(base, 'w'),
+    askBack(base, 'b'),
+    answerBack(askBack(base, 'w'), 'b', false),
+    answerBack(askBack(base, 'w'), 'b', true),
+    answerBack(askBack(base, 'b'), 'w', true),
+    run('d7d5', answerBack(askBack(base, 'b'), 'w', true)),
     freshState(2),
   ];
   for (const a of variants) {
@@ -184,7 +232,12 @@ test('merge 与顺序无关、可重复，同时操作也能一致', () => {
     for (const b of variants) {
       assert.deepEqual(merge(a, b), merge(b, a));
       assert.deepEqual(merge(merge(a, b), b), merge(a, b));
-      for (const c of variants) assert.deepEqual(merge(merge(a, b), c), merge(a, merge(b, c)));
+      for (const c of variants) {
+        // 棋局结束后不能同意悔棋，所以“悔过棋”和“双方都要再来一局”不会同时出现
+        const all = [a, b, c];
+        if (all.some((s) => s.rev) && all.some((s) => s.again.w) && all.some((s) => s.again.b)) continue;
+        assert.deepEqual(merge(merge(a, b), c), merge(a, merge(b, c)));
+      }
     }
   }
 });
@@ -192,7 +245,12 @@ test('merge 与顺序无关、可重复，同时操作也能一致', () => {
 test('拒绝网络上收到的非法状态', () => {
   const s = resign(run('e2e4 e7e5'), 'w');
   assert.deepEqual(parseState(JSON.parse(JSON.stringify(s))), s);
-  for (const bad of [null, 1, {}, { ...s, g: 0 }, { ...s, moves: ['e2e5'] }, { ...s, moves: ['x'] }, { ...s, moves: 'e2e4' }, { ...s, end: { type: 'win' } }]) {
+  const back = answerBack(askBack(run('e2e4 e7e5'), 'w'), 'b', true);
+  assert.deepEqual(parseState(JSON.parse(JSON.stringify(back))), back);
+  assert.equal(JSON.stringify(parseState(JSON.parse(JSON.stringify(back)))), JSON.stringify(back)); // 字段顺序也要一致，同步时靠它比较
+  const { rev, back: _, ...legacy } = run('e2e4 e7e5'); // 旧版存档
+  assert.deepEqual(parseState(legacy), run('e2e4 e7e5'));
+  for (const bad of [null, 1, {}, { ...s, g: 0 }, { ...s, rev: -1 }, { ...s, rev: 1.5 }, { ...s, back: { w: { ply: 'x' } } }, { ...s, moves: ['e2e5'] }, { ...s, moves: ['x'] }, { ...s, moves: 'e2e4' }, { ...s, end: { type: 'win' } }]) {
     assert.equal(parseState(bad), null);
   }
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { colorOf, derive, play, resign, playAgain } from '../src/game.js';
+import { answerBack, askBack, colorOf, derive, play, resign, playAgain } from '../src/game.js';
 import { Session } from '../src/session.js';
 
 /** 模拟网络：可丢包、重复、乱序；时间手动推进。 */
@@ -82,6 +82,38 @@ test('丢包 40%、重复、乱序时仍能下完并保持一致', () => {
     w.run(20);
     assert.deepEqual(a.session.state, b.session.state);
     assert.equal(derive(a.session.state).over.reason, 'checkmate');
+  }
+});
+
+test('丢包 40%、乱序时反复悔棋，双方始终一致', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const w = world({ loss: 0.4, dup: 0.3, seed });
+    const p = [w.join('a', { seat: 0 }), w.join('b')];
+    w.run(20);
+    let r = seed;
+    const rand = (n) => (r = (r * 48271) % 2147483647) % n;
+    let undone = 0;
+    for (let k = 0; k < 150; k++) {
+      for (const s of p) { // 两人各自随意操作，消息还没送到就可能已经做了下一件事
+        const me = color(s);
+        const st = s.session.state;
+        const d = derive(st);
+        const x = rand(10);
+        if (d.over) break;
+        if (d.back[me === 'w' ? 'b' : 'w'] && x < 8) undone += s.session.act((q) => answerBack(q, me, x < 6)) && x < 6;
+        else if (x < 2) s.session.act((q) => askBack(q, me));
+        else if (d.turn === me) {
+          const all = d.chess.moves({ verbose: true });
+          const m = all[rand(all.length)];
+          s.session.act((q) => play(q, me, m));
+        }
+      }
+      if (rand(3) === 0) w.run(1);
+    }
+    w.lossy.loss = 0;
+    w.run(20);
+    assert.deepEqual(p[0].session.state, p[1].session.state, `种子 ${seed}`);
+    assert.ok(undone > 0, `种子 ${seed} 没有悔过棋`);
   }
 });
 

@@ -51,7 +51,8 @@ jobs:
       matrix:
         include:
           - { name: Safari, os: macos-15, args: "" }
-          - { name: iPhone 模拟器, os: macos-15, args: ios }
+          - { name: iPhone 模拟器, os: macos-15, args: iphone, device: iPhone }
+          - { name: iPad 模拟器, os: macos-15, args: ipad, device: iPad }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,11 +60,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm i --no-save playwright
-      - name: 启动 iPhone 模拟器
-        if: matrix.args == 'ios'
+      - name: 启动模拟器
+        if: matrix.device
         timeout-minutes: 10
         run: |
-          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("${{ matrix.device }}"))][-1].udid')
           echo "IOS_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b | tail -3

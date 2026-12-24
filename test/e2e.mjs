@@ -66,6 +66,73 @@ const scenarios = {
     await status(b, '将死，你输了');
   },
 
+  async '悔棋要对方同意；刷新后仍然有效'(broker) {
+    const [a, b] = await pair(broker);
+    const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('#moves li').length === n, n);
+    await line(a, b, 'e2e4');
+    await b.locator('#actions').waitFor();
+    assert.equal(await b.locator('#actions button', { hasText: '悔棋' }).count(), 0); // 还没走过棋，没有可悔的
+    await line(b, a, 'd7d5 e4d5');
+
+    // 收回刚走的一步：被吃的兵也要回来
+    await press(a, '悔棋');
+    await status(b, '对方想悔棋，收回刚走的一步');
+    await piece(a, 'd5', 'wp'); // 对方同意之前棋盘不动
+    await press(b, '同意悔棋');
+    await Promise.all([a, b].flatMap((p) => [piece(p, 'e4', 'wp'), piece(p, 'd5', 'bp'), count(p, 2)]));
+    await status(a, '轮到你走');
+    await line(a, b, 'b1c3 d5e4');
+
+    // 对方已经应了：两步一起收回
+    await press(a, '悔棋');
+    await status(b, '对方想悔棋，两边各收回一步');
+    await press(b, '同意悔棋');
+    await Promise.all([a, b].flatMap((p) => [piece(p, 'b1', 'wn'), piece(p, 'd5', 'bp'), count(p, 2)]));
+
+    // 退回后刷新，收回的棋步不会又冒出来
+    await a.reload();
+    await a.click('#enter');
+    await count(a, 2);
+    await status(a, '轮到你走');
+    await line(a, b, 'e4d5');
+
+    // 不同意；请求后对方直接走棋
+    await press(a, '悔棋');
+    await press(b, '不同意');
+    await a.locator('#actions button', { hasText: '对方不同意悔棋' }).waitFor();
+    await line(b, a, 'd8d5 b1c3');
+    await press(a, '悔棋');
+    await status(b, '对方想悔棋');
+    await sq(b, 'd5').click();
+    await sq(b, 'a5').click();
+    await status(b, '等对方走');
+    await status(a, '轮到你走');
+    await count(a, 6);
+    assert.ok(await a.locator('#actions button', { hasText: '悔棋' }).isEnabled());
+  },
+
+  async '棋子上有名字；选中时说明走法；可以关掉并记住'(broker) {
+    const [a, b] = await pair(broker);
+    const label = a.locator('[data-square="g1"] .name');
+    assert.equal(await label.textContent(), '马');
+    assert.ok(await label.isVisible());
+    await sq(a, 'g1').click();
+    await a.locator('#explain', { hasText: '走“日”字' }).waitFor();
+    await sq(a, 'g1').click();
+    await a.locator('#explain').waitFor({ state: 'hidden' });
+    await a.click('#names');
+    assert.ok(!(await label.isVisible()));
+    await sq(a, 'g1').click();
+    assert.ok(!(await a.locator('#explain').isVisible()));
+    await a.reload();
+    await a.click('#enter');
+    await status(a, '轮到你走');
+    assert.ok(!(await label.isVisible()));
+    await a.click('#names');
+    assert.ok(await label.isVisible());
+    assert.ok(await b.locator('[data-square="g1"] .name').isVisible()); // 只影响自己这边
+  },
+
   async '中继全断后靠直连继续下'(broker) {
     const [a, b] = await pair(broker);
     await Promise.all([seesVideo(a), seesVideo(b)]);

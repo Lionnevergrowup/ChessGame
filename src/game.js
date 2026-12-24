@@ -8,9 +8,11 @@ export const other = (c) => (c === 'w' ? 'b' : 'w');
 
 export const freshState = (g = 1) => ({
   g, // 第几局；奇数局 0 号座位执白，之后每局换先
+  rev: 0, // 本局悔过几次棋；悔棋后棋谱变短，靠它判断哪一份更新
   moves: [], // UCI，例如 e2e4、e7e8q
   end: null, // 棋盘之外的终局：{type:'resign',by} | {type:'agree'} | {type:'claim',by,reason}
   offer: { w: null, b: null }, // 提和：{ply, declined}
+  back: { w: null, b: null }, // 请求悔棋：{ply, declined}
   again: { w: false, b: false }, // 再来一局
 });
 
@@ -81,7 +83,11 @@ export function derive(state) {
   };
   const offer = live('w') ? 'w' : live('b') ? 'b' : null;
 
-  return { chess, sans, last, turn, over, claim, offer, check: chess.inCheck() };
+  // 请求悔棋只在当前局面有效，任何一方走了下一步就作废
+  const wants = (c) => !over && state.back[c]?.ply === state.moves.length && !state.back[c].declined;
+  const back = { w: wants('w'), b: wants('b') };
+
+  return { chess, sans, last, turn, over, claim, offer, back, check: chess.inCheck() };
 }
 
 // ---- 本地操作：返回新状态；不允许时返回 null ----
@@ -122,6 +128,25 @@ export function claimDraw(state, color) {
   return { ...state, end: { type: 'claim', by: color, reason: d.claim } };
 }
 
+/** 悔棋要退回到第几步：收回自己最近的一步，对方已经应了就连对方那步一起收回。没走过棋返回 -1。 */
+export const backTo = (state, color) => {
+  const n = state.moves.length;
+  return (n % 2 === 1 ? 'w' : 'b') === color ? n - 1 : n - 2;
+};
+
+export function askBack(state, color) {
+  const ply = state.moves.length;
+  if (derive(state).over || backTo(state, color) < 0 || state.back[color]?.ply === ply) return null; // 同一局面只能请求一次
+  return { ...state, back: { ...state.back, [color]: { ply, declined: false } } };
+}
+
+export function answerBack(state, color, accept) {
+  const from = other(color);
+  if (!derive(state).back[from]) return null;
+  if (!accept) return { ...state, back: { ...state.back, [from]: { ...state.back[from], declined: true } } };
+  return { ...freshState(state.g), rev: state.rev + 1, moves: state.moves.slice(0, backTo(state, from)) };
+}
+
 export const playAgain = (state, color) =>
   derive(state).over ? settle({ ...state, again: { ...state.again, [color]: true } }) : null;
 
@@ -150,11 +175,14 @@ const mergeMoves = (a, b) => {
 
 export function merge(a, b) {
   if (a.g !== b.g) return a.g > b.g ? a : b;
+  if (a.rev !== b.rev) return a.rev > b.rev ? a : b;
   return settle({
     g: a.g,
+    rev: a.rev,
     moves: mergeMoves(a.moves, b.moves),
     end: mergeEnd(a.end, b.end),
     offer: { w: mergeOffer(a.offer.w, b.offer.w), b: mergeOffer(a.offer.b, b.offer.b) },
+    back: { w: mergeOffer(a.back.w, b.back.w), b: mergeOffer(a.back.b, b.back.b) },
     again: { w: a.again.w || b.again.w, b: a.again.b || b.again.b },
   });
 }
@@ -178,14 +206,18 @@ export function parseState(raw) {
       throw new Error('end');
     };
     if (!Number.isSafeInteger(raw.g) || raw.g < 1) return null;
+    const rev = raw.rev ?? 0; // 旧版存档没有这一项
+    if (!Number.isSafeInteger(rev) || rev < 0) return null;
     if (!Array.isArray(raw.moves) || raw.moves.length > 12000) return null;
     if (!raw.moves.every((m) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m))) return null;
     replay(raw.moves);
     return {
       g: raw.g,
+      rev,
       moves: [...raw.moves],
       end: end(raw.end),
       offer: { w: offer(raw.offer?.w), b: offer(raw.offer?.b) },
+      back: { w: offer(raw.back?.w), b: offer(raw.back?.b) },
       again: { w: !!raw.again?.w, b: !!raw.again?.b },
     };
   } catch {

@@ -1,12 +1,13 @@
 // 真正的 Safari 与 Chrome 对局并视频，使用已发布的网页和公网中继。只能在 macOS 上跑。
-//   SITE_URL=https://… node test/safari.mjs [ios]
+//   SITE_URL=https://… node test/safari.mjs [iphone|ipad]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { browser, move, piece, seesVideo, watchFrames } from './browser.mjs';
 
 const site = process.env.SITE_URL;
-const ios = process.argv[2] === 'ios';
+const device = { iphone: 'iPhone', ipad: 'iPad' }[process.argv[2]];
+const ios = !!device;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await mkdir('test/shots', { recursive: true });
 
@@ -36,7 +37,7 @@ await retry(() => call('GET', '/status'), 'safaridriver', 15_000);
 const capabilities = {
   browserName: 'Safari',
   'webkit:WebRTC': { DisableInsecureMediaCapture: true },
-  ...(ios && { platformName: 'iOS', 'safari:useSimulator': true, ...(process.env.IOS_UDID ? { 'safari:deviceUDID': process.env.IOS_UDID } : { 'safari:deviceType': 'iPhone' }) }),
+  ...(ios && { platformName: 'iOS', 'safari:useSimulator': true, ...(process.env.IOS_UDID ? { 'safari:deviceUDID': process.env.IOS_UDID } : { 'safari:deviceType': device }) }),
 };
 const { sessionId, capabilities: got } = await retry(() => call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }), 'Safari 会话', ios ? 480_000 : 30_000);
 console.log(got.browserName, got.browserVersion, got.platformName);
@@ -77,7 +78,7 @@ const safariMove = async (page, u, p) => {
   await piece(page, u.slice(2, 4), p);
 };
 
-const tag = ios ? 'iphone' : 'safari';
+const tag = process.argv[2] || 'safari';
 let failed = false;
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const page = await context.newPage();
@@ -139,6 +140,12 @@ try {
   await move(page, 'd2d4');
   await safariMove(page, 'e5d4', 'bp');
   console.log('✔ 刷新后继续');
+
+  await click('#actions button'); // 第一个是“悔棋”
+  await page.locator('#actions button', { hasText: '同意悔棋' }).click();
+  await retry(() => run(`return document.querySelector('[data-square="e5"]').dataset.piece === 'bp' && document.querySelector('[data-square="d4"]').dataset.piece === 'wp'`), '悔棋后退回');
+  await safariMove(page, 'e5d4', 'bp');
+  console.log('✔ 悔棋');
 } catch (e) {
   failed = true;
   console.log(`✘ ${e.stack}`);

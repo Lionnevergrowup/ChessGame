@@ -4,12 +4,15 @@ const NAMES = { p: '兵', n: '马', b: '象', r: '车', q: '后', k: '王' };
 const side = (c) => (c === 'w' ? '白' : '黑');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-const pieceSvg = (id) => `<svg class="piece" viewBox="0 0 40 40" aria-hidden="true"><use href="#p-${id}"/></svg>`;
+// 名字画在棋子里面，拖动和滑动时会跟着走。只有棋盘带 names 这个类时才显示。
+const pieceSvg = (id) => `<svg class="piece ${id[0]}" viewBox="0 0 40 40" aria-hidden="true"><use href="#p-${id}"/><g class="name"><circle cx="31" cy="9" r="8"/><text x="31" y="13.1">${NAMES[id[1]]}</text></g></svg>`;
 
 export class Board {
-  constructor(root, onMove) {
+  constructor(root, onMove, onSelect = () => {}) {
     this.root = root;
     this.onMove = onMove;
+    this.onSelect = onSelect;
+    this.plies = 0;
     this.color = 'w';
     this.active = null; // 当前能走棋的颜色；null 表示只能看
     this.selected = null;
@@ -52,7 +55,9 @@ export class Board {
       el.classList.toggle('check', d.check && p?.type === 'k' && p.color === d.turn);
       el.classList.toggle('own', !!active && p?.color === active);
     }
-    if (moved && this.fen && d.last && !this.dropped) this.#slide(d.last);
+    const plies = d.sans?.length ?? this.plies + 1;
+    if (moved && this.fen && d.last && !this.dropped && plies > this.plies) this.#slide(d.last); // 悔棋退回时不滑动
+    this.plies = plies;
     this.dropped = false;
     this.fen = fen;
     this.#mark();
@@ -93,6 +98,7 @@ export class Board {
   #select(name) {
     this.selected = name && this.squares.get(name).classList.contains('own') ? name : null;
     this.#mark();
+    this.onSelect();
   }
 
   async #try(from, to, dropped = false) {

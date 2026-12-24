@@ -98,6 +98,8 @@ main {
 
 .explain { color: var(--muted); font-size: 15px; }
 .guide { font-size: 15px; color: var(--muted); }
+.panel .guide { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--gold); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- 规则弹窗 ---- */
 #rules { width: min(860px, 100vw - 16px); height: calc(100dvh - 16px); max-height: none; padding: 0; overflow: hidden; background: var(--felt); }
@@ -151,6 +153,21 @@ dialog label { display: grid; gap: 4px; font-size: 14px; }
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) {
   main { --gap: 8px; --bar: 28px; --video: 17dvh; }
   .remote .cover { padding: 6px; gap: 6px; font-size: 13px; line-height: 1.3; }
+}
+/* 平板竖放：视频和状态并排放在上面，下面整块留给棋盘 */
+@media (max-aspect-ratio: 1/1) and (min-width: 600px) {
+  [data-view="room"] main {
+    --gap: 12px;
+    --video: min(20dvh, 22vw);
+    --size: min(100vw - var(--gap) * 2, 100dvh - var(--video) - 52px - var(--bar) * 2 - var(--gap) * 3);
+    grid-template: "video panel" auto "play play" auto / auto minmax(0, 1fr);
+    width: max(var(--size) + var(--gap) * 2, min(100vw, 860px));
+    margin-inline: auto;
+  }
+  [data-view="room"] .video { width: calc(var(--video) * 8 / 3 + 8px); }
+  /* 高度跟着视频走，内容多了自己滚动，不把棋盘往下推 */
+  [data-view="room"] .panel { height: 0; min-height: 100%; overflow-y: auto; }
+  [data-view="room"] .moves { max-height: none; min-height: 48px; }
 }
 /* 横放的手机：棋盘占满高度并固定住，右边一栏可以滚动 */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {

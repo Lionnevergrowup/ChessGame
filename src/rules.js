@@ -9,7 +9,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 const boardOf = (label) => {
-  const root = el('div', { className: 'board' });
+  const root = el('div', { className: 'board names' });
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', label);
   return root;

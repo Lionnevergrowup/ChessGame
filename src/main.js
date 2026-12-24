@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { answerDraw, claimDraw, colorOf, derive, freshState, offerDraw, other, play, playAgain, resign } from './game.js';
+import { answerBack, answerDraw, askBack, backTo, claimDraw, colorOf, derive, freshState, offerDraw, other, play, playAgain, resign } from './game.js';
 import { Session } from './session.js';
 import { Room, deriveKeys, findCode, newCode } from './room.js';
 import { Call } from './call.js';
@@ -22,7 +22,8 @@ let record = null; // 本机存档的键
 let confirmResign = 0;
 let usedIce = '';
 
-const board = new Board($('board'), (move) => session?.act((s) => play(s, myColor(), move)));
+const board = new Board($('board'), (move) => session?.act((s) => play(s, myColor(), move)), () => update());
+let names = true; // 在棋子上标出名字
 const media = new Media(onMedia);
 const myColor = () => colorOf(session.seat ?? 0, session.state.g);
 
@@ -236,6 +237,15 @@ function explain({ last, over, claim }) {
   return null;
 }
 
+const HOW = {
+  k: '王：横、竖、斜都能走，每次一格。它被困住就输了。',
+  q: '后：横、竖、斜都能走，不限格数，威力最大。',
+  r: '车：横着或竖着走，不限格数。',
+  b: '象：斜着走，不限格数。',
+  n: '马：走“日”字，可以跳过别的棋子。',
+  p: '兵：往前走一格，第一次可以走两格；吃子要斜着往前吃。',
+};
+
 function button(text, onClick, className = '') {
   const b = document.createElement('button');
   b.type = 'button';
@@ -279,6 +289,13 @@ function update() {
       if (state.again[them]) status += '。对方想再来一局';
       actions.push(button(`再来一局（你执${them === 'w' ? '白' : '黑'}）`, act((s) => playAgain(s, me)), 'primary'));
     }
+  } else if (d.back[them]) {
+    const both = state.moves.length - backTo(state, them) === 2;
+    status = both ? '对方想悔棋，两边各收回一步' : '对方想悔棋，收回刚走的一步';
+    actions.push(
+      button('同意悔棋', act((s) => answerBack(s, me, true)), 'primary'),
+      button('不同意', act((s) => answerBack(s, me, false))),
+    );
   } else if (d.offer === them) {
     status = '对方提议和棋';
     actions.push(
@@ -296,16 +313,23 @@ function update() {
       const offer = button(d.offer === me ? '已提和' : '提和', act((s) => offerDraw(s, me)));
       offer.disabled = asked;
       const sure = Date.now() < confirmResign;
+      if (backTo(state, me) >= 0) {
+        const said = state.back[me]?.ply === state.moves.length;
+        const back = button(d.back[me] ? '已请求悔棋' : said ? '对方不同意悔棋' : '悔棋', act((s) => askBack(s, me)));
+        back.disabled = said;
+        actions.push(back);
+      }
       actions.push(offer, button(sure ? '确定认输？' : '认输', askResign, sure ? 'danger' : ''));
     }
   }
   if ($('status').textContent !== status) $('status').textContent = status;
-  const sig = actions.map((b) => b.textContent + b.className + b.disabled).join('|') + state.g + state.moves.length;
+  const sig = actions.map((b) => b.textContent + b.className + b.disabled).join('|') + state.g + '.' + state.rev + '.' + state.moves.length;
   if ($('actions').dataset.sig !== sig) {
     $('actions').dataset.sig = sig;
     $('actions').replaceChildren(...actions);
   }
-  const note = explain(d);
+  const picked = names && mine && board.selected && d.chess.get(board.selected);
+  const note = picked ? [HOW[picked.type], 'pieces'] : explain(d);
   const noteKey = note?.join() ?? '';
   if ($('explain').dataset.key !== noteKey) {
     $('explain').dataset.key = noteKey;
@@ -320,8 +344,9 @@ function update() {
   document.title = mine && peer ? `● 轮到你了` : TITLE;
 
   // 棋谱
-  if ($('moves').childElementCount !== d.sans.length || $('moves').dataset.g !== String(state.g)) {
-    $('moves').dataset.g = state.g;
+  const line = d.sans.join(' ');
+  if ($('moves').dataset.line !== line) {
+    $('moves').dataset.line = line;
     $('moves').replaceChildren(
       ...d.sans.map((san, i) => {
         const li = document.createElement('li');
@@ -398,6 +423,11 @@ $('invite').onclick = async () => {
 $('mic').onclick = async () => report(await media.toggleMic());
 $('cam').onclick = async () => report(await media.toggleCam());
 $('unmute').onclick = hear;
+$('names').onclick = () => {
+  store.set('chess:names', !names);
+  showNames();
+  update();
+};
 
 // 规则在弹窗里看，不离开页面，视频不会断。手机上切到别的标签页摄像头会停。
 document.addEventListener('click', (e) => {
@@ -463,13 +493,21 @@ document.addEventListener('visibilitychange', () => {
   keepAwake();
 });
 
+function showNames() {
+  names = store.get('chess:names') ?? true;
+  $('board').classList.toggle('names', names);
+  $('names').textContent = names ? '隐藏棋子名称' : '显示棋子名称';
+}
+
 // ---- 首页 ----
+
+showNames();
 
 board.render(derive(freshState()), { color: 'w', active: null });
 $('with-media').checked = store.get('chess:media') ?? true;
 if (!shareable) {
   $('invite').textContent = '复制房间码';
-  for (const a of document.querySelectorAll('[data-rules]')) a.parentElement.hidden = true; // 单独一个文件时没有规则页
+  for (const a of document.querySelectorAll('[data-rules]')) a.hidden = true; // 单独一个文件时没有规则页
 }
 if (code) {
   $('lobby-text').textContent = '对方邀请你下一盘棋。点“加入对局”，浏览器询问时请允许使用摄像头和麦克风。';

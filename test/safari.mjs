@@ -184,6 +184,17 @@ try {
   await retry(() => run(`return document.querySelector('[data-square="e5"]').dataset.piece === 'bp' && document.querySelector('[data-square="d4"]').dataset.piece === 'wp'`), '悔棋后退回');
   await safariMove(page, 'e5d4', 'bp');
   console.log('✔ 悔棋');
+
+  await click('#leave');
+  await says('leave', '确定退出');
+  await click('#leave');
+  await page.locator('#remote-text', { hasText: '对方离线了' }).waitFor();
+  await retry(() => run(`return document.body.dataset.view === 'lobby' && !document.getElementById('resume').hidden && !location.hash`), '退出后回到首页');
+  await shot(`${tag}-4-left`);
+  await click('#resume');
+  await retry(() => run(`return document.body.dataset.view === 'room' && document.querySelector('[data-square="d4"]').dataset.piece === 'bp'`), '回到原来的棋局');
+  await seesVideo(page);
+  console.log('✔ 退出后又回来接着下');
 } catch (e) {
   failed = true;
   console.log(`✘ ${e.stack}`);

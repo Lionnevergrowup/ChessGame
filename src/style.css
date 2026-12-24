@@ -2,7 +2,7 @@
 
 /* ---- 布局：宽屏左棋盘右视频，竖屏从上到下 ---- */
 main {
-  --bar: 36px;
+  --bar: 42px;
   --side: clamp(300px, 28vw, 420px);
   --size: min(100vw - var(--side) - var(--gap) * 3, 100dvh - var(--gap) * 2 - var(--bar) * 2);
   display: grid;
@@ -69,6 +69,10 @@ main {
 /* ---- 棋手 ---- */
 .player { display: flex; align-items: center; gap: 8px; height: var(--bar); padding-inline: 2px; }
 .player b { font-weight: 600; }
+/* 按钮比这一行略矮，用看不见的边把可点范围撑大 */
+#leave { position: relative; margin-left: auto; min-height: 0; height: calc(var(--bar) - 5px); padding: 0 18px; font-size: min(17px, calc(var(--bar) * .5)); line-height: 1; }
+#leave:not(.danger) { border-color: var(--red); color: var(--red); }
+#leave::after { content: ""; position: absolute; inset: -7px 0 0 -12px; }
 .player .stone { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--muted); background: #0e1616; }
 .player[data-color="w"] .stone { background: #fff; }
 .player.turn b { color: var(--gold); }
@@ -129,7 +133,7 @@ dialog label { display: grid; gap: 4px; font-size: 16px; }
 @media (max-aspect-ratio: 1/1) {
   main {
     --gap: 10px;
-    --bar: 32px;
+    --bar: 42px;
     --video: 20dvh;
     /* 其余部分的高度：间距、视频按钮、两行棋手、状态和一排操作按钮，保证一屏放得下 */
     --size: min(100vw - var(--gap) * 2, 100dvh - var(--video) - var(--bar) * 2 - var(--gap) * 6 - 114px);
@@ -158,7 +162,7 @@ dialog label { display: grid; gap: 4px; font-size: 16px; }
 @media (max-aspect-ratio: 1/1) and (max-width: 599px) {
   [data-view="room"] main {
     --gap: 8px;
-    --bar: 28px;
+    --bar: 33px;
     --video: max(min(19dvh, 36vw), 102px);
     --size: min(100vw - var(--gap) * 2, 100dvh - var(--video) - var(--bar) * 2 - var(--gap) * 5 - 82px);
   }
@@ -187,7 +191,7 @@ dialog label { display: grid; gap: 4px; font-size: 16px; }
 }
 /* 横放的手机：棋盘占满高度并固定住，右边一栏可以滚动 */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
-  main { --gap: 8px; --bar: 26px; height: auto; min-height: 100dvh; }
+  main { --gap: 8px; --bar: 30px; height: auto; min-height: 100dvh; }
   .play { align-self: start; position: sticky; top: var(--gap); }
   .remote { max-height: 36dvh; }
   .status { font-size: 19px; }

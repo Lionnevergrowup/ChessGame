@@ -21,6 +21,7 @@ let code = findCode(location.hash);
 let created = false;
 let record = null; // 本机存档的键
 let confirmResign = 0;
+let confirmLeave = 0;
 let usedIce = '';
 let scene = null; // 上一次画面的摘要，用来判断该不该响
 const sound = new Sound();
@@ -289,6 +290,10 @@ function update() {
   $('presence').dataset.on = online;
   $('link').textContent = room.connected || room.direct ? '' : '正在连接服务器…';
 
+  const leaving = Date.now() < confirmLeave;
+  $('leave').textContent = leaving ? '确定退出？' : '退出';
+  $('leave').classList.toggle('danger', leaving);
+
   // 状态与操作
   let status;
   const actions = [];
@@ -374,7 +379,7 @@ function update() {
   const connected = call?.status === 'connected';
   const seeing = connected && peer?.media.cam;
   let text = '';
-  if (full) text = '房间已满。如果是你自己换了设备，先关掉原来的页面。';
+  if (full) text = '房间已满。如果是你自己换了设备，先在原来的设备上点“退出”。';
   else if (!peer) text = shareable ? '把链接发给对方，等对方加入' : `把房间码发给对方：${code}`;
   else if (!online) text = '对方离线了，回来后会自动接上';
   else if (call?.status === 'failed') text = '视频暂时连不上，还在重试。棋可以照常下。点“视频帮助”看办法。';
@@ -397,6 +402,18 @@ function askResign() {
     session.act((s) => resign(s, myColor()));
   } else {
     confirmResign = Date.now() + 3000;
+    update();
+    setTimeout(update, 3050);
+  }
+}
+
+/** 点两下才退出，避免误碰。重新打开网页，视频、摄像头和连接就都停了；棋局存在本机，还能回来接着下。 */
+function askLeave() {
+  if (Date.now() < confirmLeave) {
+    history.replaceState(null, '', location.pathname + location.search);
+    location.reload();
+  } else {
+    confirmLeave = Date.now() + 3000;
     update();
     setTimeout(update, 3050);
   }
@@ -435,6 +452,7 @@ $('invite').onclick = async () => {
 $('mic').onclick = async () => report(await media.toggleMic());
 $('cam').onclick = async () => report(await media.toggleCam());
 $('unmute').onclick = hear;
+$('leave').onclick = askLeave;
 // 点在任何地方都算一次许可，让提示音能响
 addEventListener('pointerdown', () => sound.wake(), true);
 addEventListener('keydown', () => sound.wake(), true);
@@ -541,7 +559,15 @@ if (code) {
   $('lobby-text').textContent = '对方邀请你下一盘棋。点“加入对局”，浏览器询问时请允许使用摄像头和麦克风。';
   $('enter').textContent = '加入对局';
   $('join').hidden = true;
-} else if (store.get(LAST_ROOM)) $('resume').hidden = false;
+} else if (store.get(LAST_ROOM)) {
+  // 多半是想接着下，所以把“回到上次的房间”放在最前面
+  $('lobby-text').textContent = '上次的棋局还留着，点“回到上次的房间”就能接着下。';
+  $('enter').textContent = '创建新房间';
+  $('enter').classList.remove('primary');
+  $('resume').classList.add('primary');
+  $('resume').hidden = false;
+  $('enter').before($('resume'));
+}
 if (/MicroMessenger/i.test(navigator.userAgent)) {
   show($('lobby-notice'), '微信里可能无法视频。请点右上角的“···”，选择“在浏览器打开”。');
 }

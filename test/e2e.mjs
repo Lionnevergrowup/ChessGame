@@ -171,6 +171,31 @@ const scenarios = {
     await louder(b, 0);
   },
 
+  async '退出要点两下；棋局保留，可以回来接着下'(broker) {
+    const [a, b] = await pair(broker);
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+    await line(a, b, 'e2e4 e7e5');
+    const leave = a.locator('#leave');
+    await leave.click();
+    await a.locator('#leave', { hasText: '确定退出？' }).waitFor();
+    await a.locator('#leave', { hasText: /^退出$/ }).waitFor(); // 没有接着点，自己恢复
+    assert.equal(await a.evaluate(() => document.body.dataset.view), 'room');
+    await seesVideo(b);
+
+    await leave.click();
+    await leave.click();
+    await a.locator('#resume').waitFor();
+    assert.equal(new URL(a.url()).hash, '');
+    assert.equal(await a.evaluate(() => document.getElementById('self-video').srcObject), null);
+    await b.locator('#remote-text', { hasText: '对方离线了' }).waitFor({ timeout: 4000 }); // 马上知道，不用等超时
+    await a.screenshot({ path: `${SHOTS}/7-left.png` });
+
+    await a.click('#resume');
+    await piece(a, 'e5', 'bp');
+    await line(a, b, 'g1f3 b8c6');
+    await Promise.all([seesVideo(a), seesVideo(b)]);
+  },
+
   async '中继全断后靠直连继续下'(broker) {
     const [a, b] = await pair(broker);
     await Promise.all([seesVideo(a), seesVideo(b)]);

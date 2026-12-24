@@ -259,7 +259,7 @@ const scenarios = {
       globalThis.__asked = [];
       navigator.mediaDevices.getUserMedia = async (c) => {
         __asked.push(Object.keys(c).join('+'));
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => (globalThis.__ready = r)); // 由测试决定摄像头什么时候启动好
         const stream = new MediaStream(); // 合成的轨道，不受测试机器设备数量的影响
         if (c.audio) stream.addTrack(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]);
         if (c.video) {
@@ -275,9 +275,10 @@ const scenarios = {
     await a.goto(base);
     await a.click('#enter');
     await status(a, '等对方加入');
+    await a.waitForFunction(() => globalThis.__ready);
     for (const id of ['#cam', '#mic', '#cam']) await a.click(id);
+    await a.evaluate(() => __ready());
     await a.locator('#cam', { hasText: '关摄像头' }).waitFor();
-    await a.waitForTimeout(1500);
     const got = await a.evaluate(() => ({ asked: __asked, opened: __opened.map((t) => t.kind), notice: document.getElementById('notice').textContent }));
     assert.deepEqual(got, { asked: ['audio+video'], opened: ['audio', 'video'], notice: '' });
     await a.click('#cam');

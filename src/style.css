@@ -159,7 +159,7 @@ dialog label { display: grid; gap: 4px; font-size: 14px; }
   [data-view="room"] main {
     --gap: 8px;
     --bar: 28px;
-    --video: max(min(19dvh, 36vw), 98px);
+    --video: max(min(19dvh, 36vw), 102px);
     --size: min(100vw - var(--gap) * 2, 100dvh - var(--video) - var(--bar) * 2 - var(--gap) * 5 - 78px);
   }
   .video { grid-template-columns: 1fr 1fr 98px; }

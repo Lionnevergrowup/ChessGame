@@ -10,7 +10,8 @@ import { cleanIce, loadTurn, resolveTurn, saveTurn } from './turn.js';
 
 const $ = (id) => document.getElementById(id);
 const TITLE = document.title;
-const LAST_ROOM = 'chess:last';
+const LAST_ROOM = 'chess:last'; // 最近进过的房间
+const PLAYED_ROOM = 'chess:played'; // 最近真正和对方碰上的房间；误点“创建新房间”后靠它找回原来的棋局
 const shareable = location.protocol.startsWith('http');
 
 let session = null;
@@ -128,6 +129,7 @@ async function enter() {
 // ---- 视频 ----
 
 function startCall(peer) {
+  if (peer) store.set(PLAYED_ROOM, code);
   call?.close();
   call = null;
   $('remote-video').srcObject = null;
@@ -405,7 +407,7 @@ function update() {
   else if (!peer.media.cam) text = peer.media.mic ? '对方没开摄像头，可以语音' : '对方没开摄像头和麦克风';
   $('remote-text').textContent = text;
   $('remote-cover').classList.toggle('clear', !!seeing);
-  $('invite').hidden = !!peer || full;
+  $('invite').hidden = online || full; // 对方离线时也能再发一次链接
   if (!connected) $('unmute').hidden = true;
   $('self-cover').hidden = media.status.cam;
   $('mic').textContent = media.status.mic ? '静音' : '开麦克风';
@@ -447,6 +449,10 @@ async function keepAwake() {
 
 $('enter').onclick = enter;
 $('resume').onclick = () => {
+  code = store.get(PLAYED_ROOM) ?? store.get(LAST_ROOM);
+  enter();
+};
+$('waiting').onclick = () => {
   code = store.get(LAST_ROOM);
   enter();
 };
@@ -580,7 +586,9 @@ for (const id of ['remote-video', 'self-video']) {
   // 竖着拿的 iPad、手机送来竖画面，放进横框里要切掉一部分：多留上面，别切掉头
   $(id).onresize = $(id).onloadedmetadata = () => $(id).classList.toggle('tall', $(id).videoHeight > $(id).videoWidth);
 }
-if (code && code === store.get(LAST_ROOM)) {
+const last = store.get(LAST_ROOM);
+const played = store.get(PLAYED_ROOM);
+if (code && (code === last || code === played)) {
   $('lobby-text').textContent = '你的棋局还留着，点下面的按钮接着下。';
   $('enter').textContent = '继续下棋';
   $('join').hidden = true;
@@ -588,14 +596,15 @@ if (code && code === store.get(LAST_ROOM)) {
   $('lobby-text').textContent = '对方邀请你下一盘棋。点“加入对局”，浏览器询问时请允许使用摄像头和麦克风。';
   $('enter').textContent = '加入对局';
   $('join').hidden = true;
-} else if (store.get(LAST_ROOM)) {
+} else if (last) {
   // 多半是想接着下，所以把“回到上次的房间”放在最前面
   $('lobby-text').textContent = '上次的棋局还留着，点“回到上次的房间”就能接着下。';
   $('enter').textContent = '创建新房间';
   $('enter').classList.remove('primary');
   $('resume').classList.add('primary');
   $('resume').hidden = false;
-  $('enter').before($('resume'));
+  $('enter').before($('resume'), $('waiting'));
+  $('waiting').hidden = !played || played === last;
 }
 if (/MicroMessenger/i.test(navigator.userAgent)) {
   show($('lobby-notice'), '微信里可能无法视频。请点右上角的“···”，选择“在浏览器打开”。');

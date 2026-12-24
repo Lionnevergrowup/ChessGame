@@ -194,6 +194,29 @@ const scenarios = {
     await piece(a, 'e5', 'bp');
     await line(a, b, 'g1f3 b8c6');
     await Promise.all([seesVideo(a), seesVideo(b)]);
+
+    // 误点“创建新房间”：原来的棋局还找得回来，新房间也没有丢
+    const old = a.url();
+    await leave.click();
+    await leave.click();
+    await b.locator('#invite').waitFor(); // 对方离线时可以再发一次链接
+    assert.equal(await a.locator('#waiting').isVisible(), false);
+    await a.click('#enter');
+    await status(a, '等对方加入');
+    const fresh = a.url();
+    assert.notEqual(fresh, old);
+    await leave.click();
+    await leave.click();
+    await a.click('#waiting');
+    await status(a, '等对方加入');
+    assert.equal(a.url(), fresh);
+    await leave.click();
+    await leave.click();
+    await a.click('#resume');
+    assert.equal(a.url(), old);
+    await piece(a, 'c6', 'bn');
+    await seesVideo(b);
+    await b.locator('#invite').waitFor({ state: 'hidden' });
   },
 
   async '竖着拿时不切头；切到别的应用时对方看到说明；动不了的棋子有解释'(broker) {

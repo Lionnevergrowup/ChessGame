@@ -57,13 +57,37 @@ const ways = [
   async (css) => run(`document.querySelector(${JSON.stringify(css)}).click()`),
 ];
 let way = 0;
-const click = (css) => ways[way](css);
+/** 点之前先确认这个位置没有被别的东西挡住，真人的手指点得到。 */
+const click = async (css) => {
+  const hit = await run(`const e = document.querySelector(${JSON.stringify(css)});
+    e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return e.contains(top) || (top ? top.outerHTML.slice(0, 120) : '屏幕外');`);
+  assert.equal(hit, true, `${css} 被挡住了：${hit}`);
+  return ways[way](css);
+};
+const record = `globalThis.__events = []; for (const t of ['touchstart', 'pointerdown', 'mousedown', 'click']) addEventListener(t, (e) => __events.push(t + '@' + Math.round(e.clientX ?? e.touches[0].clientX) + ',' + Math.round(e.clientY ?? e.touches[0].clientY) + ' ' + (e.target.id || e.target.nodeName)), true);`;
+const events = () => run('return __events.splice(0).join(" ; ") || "没有任何事件"');
+/** 对照：同样的点击方式，在只有一个按钮的空白页上有没有反应。 */
+const control = async () => {
+  await call('POST', `${s}/url`, { url: 'about:blank' });
+  await run(`document.body.innerHTML = '<button id="enter" style="position:fixed;left:40px;top:200px;width:200px;height:60px">x</button>'; ${record}`);
+  for (way = 0; way < ways.length; way++) {
+    await click('#enter').catch((e) => console.log('点击出错', e.message));
+    await sleep(1500);
+    console.log(`空白页 点击方式 ${way + 1}：`, await events());
+  }
+  way = 0;
+};
 /** 点“加入对局”，确认真的进了房间。 */
 const enter = async () => {
+  await run(record);
   for (; ; way++) {
     await click('#enter').catch((e) => console.log('点击出错', e.message));
     const ok = await retry(() => run(`return document.body.dataset.view === 'room'`), '进入房间', 6000).catch(() => false);
     if (ok) return console.log(`点击方式 ${way + 1}`);
+    console.log(`点击方式 ${way + 1} 没进房间：`, await events());
     if (way === ways.length - 1) throw new Error('怎么点都进不了房间');
   }
 };
@@ -88,6 +112,7 @@ try {
   await page.click('#enter');
   await page.waitForFunction(() => location.hash.length > 10);
 
+  if (ios) await control();
   await call('POST', `${s}/url`, { url: page.url() });
   await retry(() => run('return document.readyState === "complete"'), 'Safari 打开网页');
   await shot(`${tag}-1-invited`);
@@ -128,6 +153,11 @@ try {
   await sleep(1500);
   await shot(`${tag}-2-rules`);
   await click('#rules-close');
+  // 不滚动就能看到整个棋盘和操作按钮（浏览器自己的工具栏不算在内）
+  await run('scrollTo(0, 0)');
+  const low = await run(`const b = (q) => document.querySelector(q).getBoundingClientRect(); return [Math.round(b('#board').width), Math.round(b('#board').bottom), Math.round(b('#actions').bottom), innerWidth, innerHeight]`);
+  console.log('棋盘宽、棋盘底、按钮底、屏宽、可视高：', low.join(' '));
+  assert.ok(low[2] <= low[4], '操作按钮不在第一屏');
   const wide = await run('return document.documentElement.scrollWidth - innerWidth');
   assert.ok(wide <= 0, `横向溢出 ${wide}px`);
   await shot(`${tag}-3-game`);

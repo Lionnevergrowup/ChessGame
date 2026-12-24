@@ -235,10 +235,10 @@ const scenarios = {
         return Promise.reject(new DOMException('模拟出错', 'OperationError'));
       };
     }`;
-    const t = Date.now();
     const [a, b] = await pair(broker, { init }, { init });
+    const t = Date.now();
     await Promise.all([seesVideo(a), seesVideo(b)]);
-    assert.ok(Date.now() - t < 12_000, `用了 ${Date.now() - t}ms`);
+    assert.ok(Date.now() - t < 10_000, `用了 ${Date.now() - t}ms`);
   },
 
   async '切到后台被暂停的画面，回来后恢复播放'(broker) {
@@ -267,5 +267,5 @@ const scenarios = {
 
 const only = process.argv[2];
 const jobs = Object.entries(scenarios).filter(([name]) => !only || name.includes(only));
-const ok = await runAll(jobs.map(([name, run]) => [name, async () => run(await startBroker())]));
+const ok = await runAll(jobs.map(([name, run]) => [name, async () => run(await startBroker())]), 4);
 process.exit(ok ? 0 : 1);

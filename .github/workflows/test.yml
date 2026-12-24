@@ -3,7 +3,7 @@ on:
   push:
   workflow_dispatch:
 concurrency: # 有新提交时，旧的测试不必再跑
-  group: ${{ github.ref }}
+  group: ${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
 
   site:
     name: 线上网页 ${{ matrix.name }}
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 15
     env:

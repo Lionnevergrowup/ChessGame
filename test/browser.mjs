@@ -87,21 +87,25 @@ export async function pair(broker, optA, optB) {
   return [a, b];
 }
 
-/** 同时跑所有场景，返回是否全部通过。 */
-export async function runAll(jobs) {
-  const results = await Promise.all(
-    jobs.map(async ([name, run]) => {
+/** 跑所有场景，最多同时跑 limit 个，返回是否全部通过。 */
+export async function runAll(jobs, limit = Infinity) {
+  const queue = [...jobs];
+  const results = [];
+  const worker = async () => {
+    for (let job; (job = queue.shift()); ) {
+      const [name, run] = job;
       const t = Date.now();
       try {
         const note = await run();
         console.log(`✔ ${name} (${((Date.now() - t) / 1000).toFixed(1)}s) ${note ?? ''}`);
-        return true;
+        results.push(true);
       } catch (e) {
         console.log(`✘ ${name}\n${e.stack}`);
-        return false;
+        results.push(false);
       }
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
   if (errors.length) console.log('页面报错：\n' + errors.join('\n'));
   await browser.close();
   return results.every(Boolean) && !errors.length;

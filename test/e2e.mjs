@@ -242,6 +242,15 @@ const scenarios = {
     await b.locator('#remote-video.tall').waitFor();
     assert.ok(!(await a.locator('#remote-video').getAttribute('class'))?.includes('tall'));
 
+    // 对方的画面要明显比自己的大，横竖都一样
+    const before = b.viewportSize();
+    for (const [width, height] of [[820, 1106], [1180, 746], [390, 664]]) {
+      await b.setViewportSize({ width, height });
+      const [remote, self] = await b.evaluate(() => ['.remote', '.self'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => r.width * r.height));
+      assert.ok(remote > self * 2, `${width}x${height}：对方 ${remote}，自己 ${self}`);
+    }
+    await b.setViewportSize(before);
+
     await a.evaluate(() => __pause(true));
     await b.locator('#remote-text', { hasText: '对方暂时切走了' }).waitFor();
     await a.evaluate(() => __pause(false));

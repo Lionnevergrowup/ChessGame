@@ -98,11 +98,53 @@ test('更换连接时一条消息都不丢，换完只留一条连接', async ()
     }
     await until(() => got.length >= 200);
     assert.deepEqual([...got].sort((x, y) => x - y), Array.from({ length: 200 }, (_, i) => i));
-    assert.ok(a.clients[0] !== oldA && b.clients[0] !== oldB);
     await until(() => oldA.closed && oldB.closed);
+    assert.ok(a.clients[0] !== oldA && b.clients[0] !== oldB);
+    assert.ok(a.connected && b.connected);
     assert.deepEqual([a.clients.length, b.clients.length], [1, 1]);
   } finally {
     [a, b].forEach((r) => r.clients.forEach((c) => c.close()));
     await broker.stop();
+  }
+});
+
+test('中继内部断联、两边同时换到对方原来的节点：碰头后不会又断开', async () => {
+  const nodes = [await startBroker(), await startBroker()]; // 互不相通的两个节点
+  const keys = await deriveKeys(newCode());
+  const heard = { A: 0, B: 0 };
+  const join = (sid, order) => {
+    let i = 0;
+    const relay = { get url() { return nodes[order[Math.min(i++, order.length - 1)]].url; } };
+    return new Room({ ...keys, relays: [relay], sid, overlapMs: 200, onMessage: () => heard[sid]++, onStatus() {} });
+  };
+  const a = join('A', [0, 1]);
+  const b = join('B', [1, 0]);
+  const talk = async (ms) => {
+    heard.A = heard.B = 0;
+    for (let t = 0; t < ms; t += 20) {
+      a.send({ t: 'x' });
+      b.send({ t: 'x' });
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return heard.A > 0 && heard.B > 0;
+  };
+  try {
+    await until(() => a.connected && b.connected);
+    assert.equal(await talk(200), false);
+    a.reconnect({ alone: true });
+    b.reconnect({ alone: true });
+    assert.equal(await talk(600), true);
+    assert.equal(await talk(200), true); // 换完以后仍然通
+    // 一直没听到对方的连接会被换掉，不会越积越多
+    b.clients.forEach((c) => c.close());
+    for (let k = 0; k < 4; k++) {
+      await until(() => !a.links[0].changing);
+      a.reconnect({ alone: true });
+    }
+    await until(() => !a.links[0].changing);
+    assert.equal(a.clients.length, 1);
+  } finally {
+    [a, b].forEach((r) => r.clients.forEach((c) => c.close()));
+    await Promise.all(nodes.map((n) => n.stop()));
   }
 });

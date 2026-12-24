@@ -2,7 +2,7 @@
 import { MqttClient } from './mqtt.js';
 
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32 个字符，去掉易混淆的 l o 0 1
-const OVERLAP_MS = 3000;
+const MAX_PER_RELAY = 3;
 const CODE_LENGTH = 20; // 100 位随机数，猜不到
 
 export const newCode = () =>
@@ -43,27 +43,29 @@ export async function unseal(key, bytes) {
 }
 
 export class Room {
-  constructor({ topic, key, relays, sid, onMessage, onStatus }) {
-    Object.assign(this, { key, sid, onMessage });
+  constructor({ topic, key, relays, sid, onMessage, onStatus, overlapMs = 3000 }) {
+    Object.assign(this, { key, sid, onMessage, overlapMs });
     this.channel = null;
     this.counter = 0;
     this.seen = new Set();
     this.queue = { in: Promise.resolve(), out: Promise.resolve() };
-    this.open = (relay, onStatus) =>
-      new MqttClient({
+    this.open = (relay, onStatus) => {
+      const client = new MqttClient({
         ...relay,
         topic,
         onStatus,
-        onMessage: (bytes) => this.#inOrder('in', () => unseal(key, bytes).then((m) => this.#receive(m))),
+        onMessage: (bytes) => this.#inOrder('in', () => unseal(key, bytes).then((m) => this.#receive(m, client))),
       });
+      return client;
+    };
     this.onStatus = () => onStatus(this.connected);
-    this.links = relays.map((relay) => ({ relay, client: this.open(relay, this.onStatus), next: null }));
+    this.links = relays.map((relay) => ({ relay, clients: [this.open(relay, this.onStatus)], changing: false }));
     // 关页面时来不及做异步加密，所以提前备好“再见”
     seal(key, this.#stamp({ t: 'bye' })).then((bytes) => (this.goodbye = bytes));
   }
 
   get clients() {
-    return this.links.flatMap(({ client, next }) => (next ? [client, next] : [client]));
+    return this.links.flatMap((link) => link.clients);
   }
 
   get connected() {
@@ -105,21 +107,29 @@ export class Room {
     if (this.goodbye) this.clients.forEach((c) => c.publish(this.goodbye));
   }
 
-  /** 给每个中继换一条新连接。先接上新的再断开旧的，所以即使是误判也不会丢消息。 */
-  reconnect() {
+  /**
+   * 给每个中继换一条新连接。先接上新的，新旧并用一会儿再断开旧的，所以即使是误判也不会丢消息。
+   * alone：一直没听到对方。这时哪条连接听到了对方就留下哪条，否则两边同时换，可能只是互换了节点。
+   */
+  reconnect({ alone = false } = {}) {
     for (const link of this.links) {
-      if (!link.client.ready || link.next) continue; // 没连上的本来就在重试
+      if (link.changing || !link.clients.some((c) => c.ready)) continue; // 没连上的本来就在重试
+      link.changing = true;
+      link.clients.forEach((c) => (c.heard = false));
+      let started = false;
       const next = this.open(link.relay, () => {
-        if (link.next === next && next.ready) {
-          const old = link.client;
-          link.client = next;
-          link.next = null;
-          old.onStatus = () => {};
-          setTimeout(() => old.close(), OVERLAP_MS); // 等路上的消息到齐
+        if (next.ready && !started) {
+          started = true;
+          setTimeout(() => {
+            const keep = link.clients.filter((c) => c === next || (alone && c.heard)).slice(-MAX_PER_RELAY);
+            for (const c of link.clients) if (!keep.includes(c)) c.close();
+            link.clients = keep;
+            link.changing = false;
+          }, this.overlapMs);
         }
         this.onStatus();
       });
-      link.next = next;
+      link.clients.push(next);
     }
   }
 
@@ -136,8 +146,10 @@ export class Room {
     return { ...m, s: this.sid, k: `${this.sid}.${this.counter++}` };
   }
 
-  #receive(m) {
-    if (!m || typeof m !== 'object' || m.s === this.sid || this.seen.has(m.k)) return;
+  #receive(m, client) {
+    if (!m || typeof m !== 'object' || m.s === this.sid) return;
+    if (client) client.heard = true;
+    if (this.seen.has(m.k)) return;
     this.seen.add(m.k);
     if (this.seen.size > 1000) this.seen.delete(this.seen.values().next().value);
     this.onMessage(m);

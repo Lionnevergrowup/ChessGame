@@ -9,11 +9,13 @@ const FULL_MS = 45_000;
 // 公共中继是集群，会出现连接正常、消息却只能单向送达的情况，换个节点重连就好。
 // 实测多半是“听不到的一方”订阅没生效，而他只会觉得没人在，所以独自等待时也要重连。
 // 能听到的一方可以从对方心跳里“看到了谁”判断对方听不到自己，同样重连。
-// 每多试一次就多等一会儿，最长 30 秒。
+// 集群内部断联时，两人连到不同节点就互相听不到，多试几次才会碰到一起。
+// 头几次试得勤一些，之后每多试一次就多等一会儿，最长 30 秒。
 const ALONE_MS = 8_000;
 const DEAF_NEW_MS = 8_000; // 刚遇到对方，他却一直没回应我
 const DEAF_MS = 12_000; // 原本互通，后来他听不到我了
 const PATIENCE_MAX_MS = 30_000;
+const QUICK_TRIES = 4;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -25,7 +27,7 @@ export class Session {
    * @param {(msg: object, opts?: {relay?: boolean}) => void} o.send
    * @param {() => boolean} o.direct  是否已有直连通道
    * @param {() => boolean} o.connected  是否连上了至少一个中继
-   * @param {() => void} o.reconnect  重新连接所有中继
+   * @param {(o: {alone: boolean}) => void} o.reconnect  给所有中继换一条连接
    */
   constructor({ id, sid, seat = null, state = null, send, direct, connected, reconnect, onChange, onPeer, onSignal, now = Date.now }) {
     Object.assign(this, { id, sid, seat, send, direct, connected, reconnect, onChange, onPeer, onSignal, now });
@@ -101,10 +103,10 @@ export class Session {
     if (direct) this.strikes = 0;
     if (direct || this.full || !this.connected()) this.heardAt = t;
     const patience = !this.online ? ALONE_MS : this.peer.mutual ? DEAF_MS : DEAF_NEW_MS;
-    if (t - this.heardAt >= Math.min(patience * 1.6 ** this.strikes, PATIENCE_MAX_MS)) {
+    if (t - this.heardAt >= Math.min(patience * 1.6 ** Math.max(0, this.strikes - QUICK_TRIES + 1), PATIENCE_MAX_MS)) {
       this.heardAt = t;
       this.strikes++;
-      this.reconnect();
+      this.reconnect({ alone: !this.online });
     }
     if (t - this.lastRelayBeat >= (direct ? DIRECT_RELAY_BEAT_MS : BEAT_MS)) this.sync();
     else if (t - this.lastBeat >= BEAT_MS) this.sync({ relay: false });

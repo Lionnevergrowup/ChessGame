@@ -8,6 +8,7 @@ export class Media {
   constructor(onChange) {
     this.onChange = onChange;
     this.tracks = { audio: null, video: null };
+    this.opening = new Set(); // 正在等待授权或启动的设备
   }
 
   get status() {
@@ -16,8 +17,17 @@ export class Media {
 
   /** 打开指定设备；一起打不开时逐个尝试。返回打不开的设备的错误。 */
   async open(kinds) {
-    const want = kinds.filter((k) => !this.tracks[k]);
+    const want = kinds.filter((k) => !this.tracks[k] && !this.opening.has(k));
     if (!want.length) return [];
+    want.forEach((k) => this.opening.add(k));
+    try {
+      return await this.#start(want);
+    } finally {
+      want.forEach((k) => this.opening.delete(k));
+    }
+  }
+
+  async #start(want) {
     if (!navigator.mediaDevices?.getUserMedia) return want.map((kind) => ({ kind, name: 'Unsupported' }));
     const get = async (list) => {
       const stream = await navigator.mediaDevices.getUserMedia(Object.fromEntries(list.map((k) => [k, CONSTRAINTS[k]])));

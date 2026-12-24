@@ -253,6 +253,37 @@ const scenarios = {
     assert.ok(await a.evaluate(`${media}.every((m) => !m.paused)`));
   },
 
+  async '摄像头启动很慢时反复点按钮，只申请一次，关掉后不再占用'(broker) {
+    const init = `if (navigator.mediaDevices) {
+      globalThis.__opened = [];
+      globalThis.__asked = [];
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        __asked.push(Object.keys(c).join('+'));
+        await new Promise((r) => setTimeout(r, 1200));
+        const stream = new MediaStream(); // 合成的轨道，不受测试机器设备数量的影响
+        if (c.audio) stream.addTrack(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]);
+        if (c.video) {
+          const canvas = document.createElement('canvas');
+          canvas.getContext('2d');
+          stream.addTrack(canvas.captureStream(5).getVideoTracks()[0]);
+        }
+        __opened.push(...stream.getTracks());
+        return stream;
+      };
+    }`;
+    const a = await player(broker, 'A', { init });
+    await a.goto(base);
+    await a.click('#enter');
+    await status(a, '等对方加入');
+    for (const id of ['#cam', '#mic', '#cam']) await a.click(id);
+    await a.locator('#cam', { hasText: '关摄像头' }).waitFor();
+    await a.waitForTimeout(1500);
+    const got = await a.evaluate(() => ({ asked: __asked, opened: __opened.map((t) => t.kind), notice: document.getElementById('notice').textContent }));
+    assert.deepEqual(got, { asked: ['audio+video'], opened: ['audio', 'video'], notice: '' });
+    await a.click('#cam');
+    assert.equal(await a.evaluate(() => __opened.filter((t) => t.kind === 'video' && t.readyState === 'live').length), 0);
+  },
+
   async '同一浏览器两个窗口也能自己试玩'(broker) {
     const a = await player(broker, 'A');
     await a.goto(base);

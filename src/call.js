@@ -19,6 +19,7 @@ export class Call {
   }
 
   close() {
+    this.closed = true;
     clearInterval(this.timer);
     this.#teardown();
   }
@@ -37,6 +38,7 @@ export class Call {
   }
 
   async signal({ n, d }) {
+    if (this.closed) return;
     try {
       if (d.type === 'offer' && !this.initiator && n >= this.n) {
         this.n = n;
@@ -59,7 +61,7 @@ export class Call {
         if (this.pc?.remoteDescription) await this.#flush(this.pc);
       }
     } catch (e) {
-      if (n !== this.n) return; // 已经被新一轮连接取代
+      if (this.closed || n !== this.n) return; // 已经挂断，或被新一轮连接取代
       console.warn('[call]', e);
       if (d.type === 'offer') this.send({ n, d: { type: 'retry' } });
       else this.#soon();
@@ -117,7 +119,7 @@ export class Call {
       await pc.setLocalDescription();
       if (this.pc === pc) this.send({ n, d: { type: 'offer', sdp: pc.localDescription.sdp } });
     } catch (e) {
-      if (n !== this.n) return;
+      if (this.closed || n !== this.n) return;
       console.warn('[call]', e);
       this.#soon();
     }

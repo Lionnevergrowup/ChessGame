@@ -36,9 +36,9 @@ await retry(() => call('GET', '/status'), 'safaridriver', 15_000);
 const capabilities = {
   browserName: 'Safari',
   'webkit:WebRTC': { DisableInsecureMediaCapture: true },
-  ...(ios && { platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceType': 'iPhone' }),
+  ...(ios && { platformName: 'iOS', 'safari:useSimulator': true, ...(process.env.IOS_UDID ? { 'safari:deviceUDID': process.env.IOS_UDID } : { 'safari:deviceType': 'iPhone' }) }),
 };
-const { sessionId, capabilities: got } = await retry(() => call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }), 'Safari 会话', ios ? 240_000 : 30_000);
+const { sessionId, capabilities: got } = await retry(() => call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }), 'Safari 会话', ios ? 480_000 : 30_000);
 console.log(got.browserName, got.browserVersion, got.platformName);
 const s = `/session/${sessionId}`;
 const run = (script) => call('POST', `${s}/execute/sync`, { script, args: [] });

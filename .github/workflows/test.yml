@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci
+      - run: npm ci && npm i --no-save playwright
       - run: npx playwright install --with-deps firefox
       - run: BROWSER=firefox node test/ff.mjs
       - run: sudo apt-get install -y pulseaudio && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink && BROWSER=firefox node test/ff.mjs

@@ -73,3 +73,32 @@ test('两个房间成员经由两个中继通信：去重、断一个不影响�
     await Promise.all(brokers.map((x) => x.stop()));
   }
 });
+
+test('更换连接时一条消息都不丢，换完只留一条连接', async () => {
+  const broker = await startBroker();
+  const keys = await deriveKeys(newCode());
+  const got = [];
+  const relays = [{ url: broker.url }];
+  const a = new Room({ ...keys, relays, sid: 'A', onMessage() {}, onStatus() {} });
+  const b = new Room({ ...keys, relays, sid: 'B', onMessage: (m) => got.push(m.v), onStatus() {} });
+  try {
+    await until(() => a.connected && b.connected);
+    const [oldA, oldB] = [a.clients[0], b.clients[0]];
+    for (let v = 0; v < 200; v++) {
+      a.send({ t: 'x', v });
+      if (v === 20) a.reconnect();
+      if (v === 21) b.reconnect();
+      if (v === 22) b.reconnect(); // 正在更换时再次触发，不应开出更多连接
+      assert.ok(a.clients.length <= 2 && b.clients.length <= 2);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await until(() => got.length >= 200);
+    assert.deepEqual([...got].sort((x, y) => x - y), Array.from({ length: 200 }, (_, i) => i));
+    assert.ok(a.clients[0] !== oldA && b.clients[0] !== oldB);
+    await until(() => oldA.closed && oldB.closed);
+    assert.deepEqual([a.clients.length, b.clients.length], [1, 1]);
+  } finally {
+    [a, b].forEach((r) => r.clients.forEach((c) => c.close()));
+    await broker.stop();
+  }
+});

@@ -19,27 +19,27 @@ async function reliability(relay) {
         const onMessage = (m) => String.fromCharCode(m[0]) !== me && (got[me] ||= Date.now() - t);
         return new MqttClient({ ...relay, topic, onMessage, onStatus() {} });
       };
-      const a = open('A');
+      const links = { A: [open('A')], B: [] };
       await wait(300);
-      const b = open('B');
+      links.B.push(open('B'));
+      const say = (who) => links[who][0].publish(new TextEncoder().encode(who));
       for (let k = 0; k < 20 && !(got.A && got.B); k++) {
-        a.publish(new TextEncoder().encode('A'));
-        b.publish(new TextEncoder().encode('B'));
+        say('A');
+        say('B');
         await wait(500);
       }
-      // 单向失灵时，让听不到的一方重连，看能不能恢复
+      // 单向失灵时，让听不到的一方再开一条连接，看能不能恢复
       const deaf = !got.A && got.B ? 'A' : got.A && !got.B ? 'B' : null;
       let cured = 0;
       for (let k = 1; deaf && !cured && k <= 6; k++) {
-        (deaf === 'A' ? a : b).restart();
+        links[deaf].push(open(deaf));
         for (let j = 0; j < 5; j++) {
           await wait(500);
-          (deaf === 'A' ? b : a).publish(new TextEncoder().encode(deaf === 'A' ? 'B' : 'A'));
+          say(deaf === 'A' ? 'B' : 'A');
         }
         if (got[deaf]) cured = k;
       }
-      a.close();
-      b.close();
+      for (const c of [...links.A, ...links.B]) c.close();
       return { ...got, deaf, cured };
     }),
   );

@@ -180,7 +180,7 @@ test('中继单向失灵：无论该由哪一方重连才能修好，都能很�
     const b = w.join('b');
     w.flush();
     assert.ok(a.session.online && !b.session.online);
-    w.run(12);
+    w.run(14);
     assert.ok(b.session.online, `${fixer} 重连后应当恢复`);
 
     // 下到一半才失灵也能恢复

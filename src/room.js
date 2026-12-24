@@ -2,6 +2,7 @@
 import { MqttClient } from './mqtt.js';
 
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32 个字符，去掉易混淆的 l o 0 1
+const OVERLAP_MS = 3000;
 const CODE_LENGTH = 20; // 100 位随机数，猜不到
 
 export const newCode = () =>
@@ -48,17 +49,21 @@ export class Room {
     this.counter = 0;
     this.seen = new Set();
     this.queue = { in: Promise.resolve(), out: Promise.resolve() };
-    this.clients = relays.map(
-      (relay) =>
-        new MqttClient({
-          ...relay,
-          topic,
-          onStatus: () => onStatus(this.connected),
-          onMessage: (bytes) => this.#inOrder('in', () => unseal(key, bytes).then((m) => this.#receive(m))),
-        }),
-    );
+    this.open = (relay, onStatus) =>
+      new MqttClient({
+        ...relay,
+        topic,
+        onStatus,
+        onMessage: (bytes) => this.#inOrder('in', () => unseal(key, bytes).then((m) => this.#receive(m))),
+      });
+    this.onStatus = () => onStatus(this.connected);
+    this.links = relays.map((relay) => ({ relay, client: this.open(relay, this.onStatus), next: null }));
     // 关页面时来不及做异步加密，所以提前备好“再见”
     seal(key, this.#stamp({ t: 'bye' })).then((bytes) => (this.goodbye = bytes));
+  }
+
+  get clients() {
+    return this.links.flatMap(({ client, next }) => (next ? [client, next] : [client]));
   }
 
   get connected() {
@@ -100,8 +105,22 @@ export class Room {
     if (this.goodbye) this.clients.forEach((c) => c.publish(this.goodbye));
   }
 
+  /** 给每个中继换一条新连接。先接上新的再断开旧的，所以即使是误判也不会丢消息。 */
   reconnect() {
-    this.clients.forEach((c) => c.restart());
+    for (const link of this.links) {
+      if (!link.client.ready || link.next) continue; // 没连上的本来就在重试
+      const next = this.open(link.relay, () => {
+        if (link.next === next && next.ready) {
+          const old = link.client;
+          link.client = next;
+          link.next = null;
+          old.onStatus = () => {};
+          setTimeout(() => old.close(), OVERLAP_MS); // 等路上的消息到齐
+        }
+        this.onStatus();
+      });
+      link.next = next;
+    }
   }
 
   poke() {

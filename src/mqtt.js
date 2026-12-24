@@ -103,13 +103,6 @@ export class MqttClient {
     else if (!this.ws) this.connect();
   }
 
-  /** 立刻换一条新连接。正在重连时不打扰它。 */
-  restart() {
-    if (!this.ready) return;
-    this.#drop();
-    this.connect();
-  }
-
   close() {
     this.closed = true;
     clearTimeout(this.retryTimer);

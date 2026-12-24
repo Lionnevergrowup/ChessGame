@@ -10,9 +10,9 @@ const FULL_MS = 45_000;
 // 实测多半是“听不到的一方”订阅没生效，而他只会觉得没人在，所以独自等待时也要重连。
 // 能听到的一方可以从对方心跳里“看到了谁”判断对方听不到自己，同样重连。
 // 每多试一次就多等一会儿，最长 30 秒。
-const ALONE_MS = 6_000;
-const DEAF_NEW_MS = 5_000; // 刚遇到对方，他却一直没回应我
-const DEAF_MS = 10_000; // 原本互通，后来他听不到我了
+const ALONE_MS = 8_000;
+const DEAF_NEW_MS = 8_000; // 刚遇到对方，他却一直没回应我
+const DEAF_MS = 12_000; // 原本互通，后来他听不到我了
 const PATIENCE_MAX_MS = 30_000;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -175,7 +175,8 @@ export class Session {
 
     const theirs = parseState(m.st);
     if (theirs) this.state = merge(this.state, theirs);
-    if (unseen || isNew || seatBefore !== this.seat || (theirs && !same(theirs, this.state))) this.sync();
+    // !mutual：他还没看到我，马上回应，不等下一次心跳
+    if (unseen || isNew || !mutual || seatBefore !== this.seat || (theirs && !same(theirs, this.state))) this.sync();
     if (isNew) this.onPeer(this.peer);
     this.onChange();
   }
